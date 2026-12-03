@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -61,11 +62,12 @@ type execution struct {
 	// lets a message reach a turn already under way. Guarded by the runner
 	// mutex, like the fields above.
 	stdin io.WriteCloser
-	// injected counts the messages written after the first, and consumed how
-	// many of them the provider has echoed back as read. The process is told
-	// to finish only once a turn ends with nothing written left unread.
-	injected int
-	consumed int
+	// unread holds the messages written after the first that the provider has
+	// not echoed back as read yet. The process is told to finish only once a
+	// turn ends with none left. An echo is matched to what was written rather
+	// than counted, because the provider also echoes the messages it queued
+	// itself, such as a subagent's hand-back report.
+	unread []string
 	// closed is set once stdin is closed: the process is finishing its last
 	// turn and nothing more can reach it.
 	closed bool
@@ -112,10 +114,11 @@ func (c *Claude) Inject(jobID, text string, interrupt bool) error {
 			return fmt.Errorf("interrupt the provider: %w", err)
 		}
 	}
-	if err := writeUserMessage(live.stdin, supervised(live.policy, text)); err != nil {
+	message := supervised(live.policy, text)
+	if err := writeUserMessage(live.stdin, message); err != nil {
 		return err
 	}
-	live.injected++
+	live.unread = append(live.unread, message)
 	return nil
 }
 
@@ -145,16 +148,30 @@ func writeUserMessage(stdin io.Writer, text string, attachments ...*backendv1.Pr
 	return nil
 }
 
-// consumedInput records that the provider read a message it was sent. The
-// first echo is the message that started the Job, which is not counted.
-func (c *Claude) consumedInput(jobID string, first bool) {
-	if first {
+// consumedInput records that the provider read a message it was sent, from the
+// echo of a message after the first. An echo that matches nothing written is
+// one the provider queued itself and leaves the input open: counted as ours,
+// it would end the input while the next turn still runs, and every later
+// message to the Job would be refused.
+func (c *Claude) consumedInput(jobID string, raw []byte) {
+	// Inject writes plain text, so an echo whose content is blocks is not one
+	// of its messages.
+	var echo struct {
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(raw, &echo) != nil {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if live, ok := c.running[jobID]; ok {
-		live.consumed++
+	live, ok := c.running[jobID]
+	if !ok {
+		return
+	}
+	if i := slices.Index(live.unread, echo.Message.Content); i >= 0 {
+		live.unread = slices.Delete(live.unread, i, i+1)
 	}
 }
 
@@ -166,7 +183,7 @@ func (c *Claude) turnEnded(jobID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	live, ok := c.running[jobID]
-	if !ok || live.closed || live.consumed < live.injected {
+	if !ok || live.closed || len(live.unread) > 0 {
 		return
 	}
 	live.closed = true

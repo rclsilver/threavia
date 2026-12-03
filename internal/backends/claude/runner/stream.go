@@ -154,9 +154,10 @@ func (c *Claude) consume(ctx context.Context, stdout io.Reader, params StartPara
 			IsReplay bool   `json:"isReplay"`
 		}
 		if err := json.Unmarshal([]byte(raw), &head); err == nil && head.Type == "user" && head.IsReplay {
-			c.consumedInput(params.JobID, echoes == 0)
 			if echoes == 0 {
 				result.inputDelivered = acknowledgedInitialInput([]byte(raw), params)
+			} else {
+				c.consumedInput(params.JobID, []byte(raw))
 			}
 			echoes++
 			continue

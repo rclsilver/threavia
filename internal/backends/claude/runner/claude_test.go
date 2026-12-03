@@ -665,7 +665,7 @@ echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"first"}
 echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"working"}]}}'
 IFS= read -r second
 printf '%s\n' "$second" > ` + received + `
-echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"second"}}'
+echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"also this"}}'
 echo '{"type":"result","subtype":"success","is_error":false,"result":"both read"}'
 # The runner closes stdin once every message was read: anything else here
 # would hang the test rather than pass it.
@@ -730,7 +730,7 @@ IFS= read -r control
 IFS= read -r message
 printf '%s\n%s\n' "$control" "$message" > ` + received + `
 echo '{"type":"result","subtype":"error_during_execution","is_error":true,"total_cost_usd":0.01,"usage":{"input_tokens":10,"output_tokens":5}}'
-echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"instead"}}'
+echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"do this instead"}}'
 echo '{"type":"result","subtype":"success","is_error":false,"result":"redirected","total_cost_usd":0.03,"usage":{"input_tokens":4,"output_tokens":2}}'
 if IFS= read -r more; then echo '{"type":"result","subtype":"success","is_error":false,"result":"stdin left open"}'; fi
 `
@@ -774,6 +774,73 @@ if IFS= read -r more; then echo '{"type":"result","subtype":"success","is_error"
 	}
 	if sink.usage == nil || sink.usage.InputTokens != 14 || sink.usage.CostUsd != 0.03 {
 		t.Errorf("usage = %v, want the tokens of both turns and the process cost so far", sink.usage)
+	}
+}
+
+// TestAMessageTheProviderQueuedItselfDoesNotEndTheInput pins that only the
+// messages the runner wrote count as read. Claude Code also echoes what it
+// queued on its own, such as a subagent's hand-back report. Counted as one of
+// ours, that echo made the interrupted turn look like the last one: stdin was
+// closed while the next turn ran, and every later message to the Job, an
+// interruption of a pending question included, was refused without reaching
+// the agent.
+func TestAMessageTheProviderQueuedItselfDoesNotEndTheInput(t *testing.T) {
+	t.Parallel()
+
+	received := filepath.Join(t.TempDir(), "received")
+	script := `
+echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"first"}}'
+printf '%s\n' '{"type":"user","isReplay":true,"message":{"role":"user","content":"<agent-message from=\"a1\">\n[Subagent hand-back] report</agent-message>"}}'
+echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"asking"}]}}'
+IFS= read -r control
+IFS= read -r message
+echo '{"type":"result","subtype":"error_during_execution","is_error":true}'
+echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"do this instead"}}'
+echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"redirected"}]}}'
+IFS= read -r more
+printf '%s\n' "$more" > ` + received + `
+echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"and this too"}}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"both handled"}'
+if IFS= read -r extra; then echo '{"type":"result","subtype":"success","is_error":false,"result":"stdin left open"}'; fi
+`
+	binary, _ := fakeClaude(t, script)
+	sink := &recordingSink{}
+	claude := newRunner(t, binary)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- claude.Run(context.Background(), runner.StartParams{
+			RunID: "run-1", JobID: "job-1", Prompt: "first", WorkingDirectory: t.TempDir(),
+		}, sink)
+	}()
+	waitFor(t, "the agent to ask", func() bool { return countEntries(sink.timeline(), "agent.message") == 1 })
+
+	if err := claude.Inject("job-1", "do this instead", true); err != nil {
+		t.Fatalf("interrupting with a message: %v", err)
+	}
+	waitFor(t, "the redirected turn", func() bool { return countEntries(sink.timeline(), "agent.message") == 2 })
+
+	if err := claude.Inject("job-1", "and this too", false); err != nil {
+		t.Fatalf("a message to the redirected turn: %v, want it to reach the provider", err)
+	}
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("running the job: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the job did not finish once its last message was answered")
+	}
+	line, err := os.ReadFile(received)
+	if err != nil {
+		t.Fatalf("reading what the provider received: %v", err)
+	}
+	if !strings.Contains(string(line), "and this too") {
+		t.Errorf("the provider received %q, want the message sent to the redirected turn", line)
+	}
+	if sink.summary != "both handled" {
+		t.Errorf("summary = %q, want the turn that read the last message", sink.summary)
 	}
 }
 
