@@ -844,6 +844,120 @@ if IFS= read -r extra; then echo '{"type":"result","subtype":"success","is_error
 	}
 }
 
+// TestABackgroundAgentKeepsTheInputOpen pins that a turn ending while a
+// subagent works in the background does not end the Job. Once its stdin is
+// closed, Claude Code waits ten minutes at most for such a subagent, then kills
+// it and exits: an agent that handed control back while its subagents worked
+// lost their work, and a message sent meanwhile was refused. So the input stays
+// open until the provider says no such task is left, and the turn the last
+// report starts is the one that ends the Job.
+func TestABackgroundAgentKeepsTheInputOpen(t *testing.T) {
+	t.Parallel()
+
+	received := filepath.Join(t.TempDir(), "received")
+	script := `
+echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"first"}}'
+echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a1","task_type":"local_agent","subagent_type":"general-purpose","description":"review"}]}'
+echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"review launched"}]}}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"review launched"}'
+echo '{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"role":"assistant","content":[{"type":"text","text":"reviewing"}]}}'
+if ! IFS= read -r message; then echo '{"type":"result","subtype":"success","is_error":false,"result":"stdin closed while the subagent worked"}'; exit 0; fi
+printf '%s\n' "$message" > ` + received + `
+echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"is it done?"}}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"not yet"}'
+echo '{"type":"system","subtype":"task_notification","task_id":"a1","status":"completed"}'
+echo '{"type":"system","subtype":"background_tasks_changed","tasks":[]}'
+echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"review read"}]}}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"review read"}'
+if IFS= read -r more; then echo '{"type":"result","subtype":"success","is_error":false,"result":"stdin left open"}'; fi
+`
+	binary, _ := fakeClaude(t, script)
+	sink := &recordingSink{}
+	claude := newRunner(t, binary)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- claude.Run(context.Background(), runner.StartParams{
+			RunID: "run-1", JobID: "job-1", Prompt: "first", WorkingDirectory: t.TempDir(),
+		}, sink)
+	}()
+	// The subagent speaks after the turn ended: by then the runner has read
+	// the result line.
+	waitFor(t, "the subagent to work", func() bool { return countEntries(sink.timeline(), "agent.message") == 2 })
+
+	if err := claude.Inject("job-1", "is it done?", false); err != nil {
+		t.Fatalf("a message while the subagent works: %v, want it to reach the provider", err)
+	}
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("running the job: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the job did not finish once the subagent's report was answered")
+	}
+	line, err := os.ReadFile(received)
+	if err != nil {
+		t.Fatalf("reading what the provider received: %v", err)
+	}
+	if !strings.Contains(string(line), "is it done?") {
+		t.Errorf("the provider received %q, want the message sent while the subagent worked", line)
+	}
+	if sink.summary != "review read" {
+		t.Errorf("summary = %q, want the turn that read the subagent's report", sink.summary)
+	}
+}
+
+// TestOtherBackgroundTasksDoNotHoldTheJob pins which background tasks the Job
+// does not wait for. A shell command stops with the Job, as the system prompt
+// tells the agent: waited for, a dev server left running would keep the
+// Session busy until its timeout. The provider marks the others: a watcher is
+// not activity, work done elsewhere does not need the process, and a run a
+// tool call waits for ends within that call, with no turn after it.
+func TestOtherBackgroundTasksDoNotHoldTheJob(t *testing.T) {
+	t.Parallel()
+
+	for name, task := range map[string]string{
+		"a shell command":             `{"task_id":"b1","task_type":"local_bash","description":"dev server"}`,
+		"a watcher":                   `{"task_id":"w1","task_type":"local_agent","description":"watch","ambient":true}`,
+		"work done elsewhere":         `{"task_id":"r1","task_type":"remote_agent","description":"remote","off_host":true}`,
+		"a run its tool call awaited": `{"task_id":"a1","task_type":"local_agent","description":"resumed","awaited":true}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			script := `
+echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"first"}}'
+echo '{"type":"system","subtype":"background_tasks_changed","tasks":[` + task + `]}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"done"}'
+if IFS= read -r more; then echo '{"type":"result","subtype":"success","is_error":false,"result":"stdin left open"}'; fi
+`
+			binary, _ := fakeClaude(t, script)
+			sink := &recordingSink{}
+			claude := newRunner(t, binary)
+
+			done := make(chan error, 1)
+			go func() {
+				done <- claude.Run(context.Background(), runner.StartParams{
+					RunID: "run-1", JobID: "job-1", Prompt: "first", WorkingDirectory: t.TempDir(),
+				}, sink)
+			}()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("running the job: %v", err)
+				}
+			case <-time.After(30 * time.Second):
+				t.Fatal("the job did not finish with its turn")
+			}
+			if sink.summary != "done" {
+				t.Errorf("summary = %q, want the turn that ended the job", sink.summary)
+			}
+		})
+	}
+}
+
 // TestAToolThatNeedsValidationIsAskedInEveryMode pins that a Core Tool which
 // widens where future runs execute reaches the permission tool even in
 // SUPERVISED, where the provider's own reviewer would otherwise settle the

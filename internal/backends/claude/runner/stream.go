@@ -33,6 +33,31 @@ type streamLine struct {
 	Duration      int64           `json:"duration_ms"`
 	RateLimitInfo map[string]any  `json:"rate_limit_info"`
 	Error         json.RawMessage `json:"error"`
+
+	// Every background task alive, on a background_tasks_changed line.
+	Tasks []backgroundTask `json:"tasks"`
+}
+
+// backgroundTask is one live background task, as the provider lists them.
+type backgroundTask struct {
+	TaskType string `json:"task_type"`
+	// Ambient marks a task that is not activity, such as a watcher.
+	Ambient bool `json:"ambient"`
+	// OffHost marks work that goes on outside the process, which need not
+	// stay up for it.
+	OffHost bool `json:"off_host"`
+	// Awaited marks a run a tool call waits for: it ends within that call's
+	// turn, and no turn follows it.
+	Awaited bool `json:"awaited"`
+}
+
+// holdsTheJob reports whether the Job waits for the task: a subagent, a
+// workflow, whatever reports back in a turn of its own once done. A shell
+// command does not: it stops with the Job, as the system prompt tells the
+// agent, where waiting for it would keep the Session busy for as long as a
+// dev server left running.
+func (t backgroundTask) holdsTheJob() bool {
+	return t.TaskType != "local_bash" && !t.Ambient && !t.OffHost && !t.Awaited
 }
 
 // providerUsage is the subset of the provider accounting Threavia keeps.
@@ -187,6 +212,9 @@ func (c *Claude) consume(ctx context.Context, stdout io.Reader, params StartPara
 					_ = contract.ReportJobModel(ctx, sink, params.RunID, params.JobID, line.Model, params.Effort)
 				}
 				sink.Progress(ctx, params.RunID, params.JobID, "agent.working", "session ready")
+			}
+			if line.Subtype == "background_tasks_changed" {
+				c.backgroundChanged(params.JobID, line.Tasks)
 			}
 
 		case "assistant":

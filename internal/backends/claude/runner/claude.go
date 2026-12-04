@@ -68,6 +68,12 @@ type execution struct {
 	// than counted, because the provider also echoes the messages it queued
 	// itself, such as a subagent's hand-back report.
 	unread []string
+	// background counts the provider's background tasks the Job waits for,
+	// such as a subagent started with run_in_background. Once stdin is closed,
+	// Claude Code waits ten minutes at most for them, then kills them and
+	// exits. So stdin stays open while one runs: its report starts a turn of
+	// its own, and that turn may end the Job.
+	background int
 	// closed is set once stdin is closed: the process is finishing its last
 	// turn and nothing more can reach it.
 	closed bool
@@ -175,15 +181,31 @@ func (c *Claude) consumedInput(jobID string, raw []byte) {
 	}
 }
 
-// turnEnded closes stdin when a turn ends with every message read, which tells
-// the provider to exit once it is done. A message written but not read yet
-// keeps the process open: it starts the next turn, or it is the one an
-// interrupt made room for.
+// backgroundChanged records how many background tasks the Job waits for, from
+// the provider's list of every live one.
+func (c *Claude) backgroundChanged(jobID string, tasks []backgroundTask) {
+	waited := 0
+	for _, task := range tasks {
+		if task.holdsTheJob() {
+			waited++
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if live, ok := c.running[jobID]; ok {
+		live.background = waited
+	}
+}
+
+// turnEnded closes stdin when a turn ends with every message read and no
+// background task left to wait for, which tells the provider to exit once it
+// is done. A message written but not read yet keeps the process open: it
+// starts the next turn, or it is the one an interrupt made room for.
 func (c *Claude) turnEnded(jobID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	live, ok := c.running[jobID]
-	if !ok || live.closed || len(live.unread) > 0 {
+	if !ok || live.closed || len(live.unread) > 0 || live.background > 0 {
 		return
 	}
 	live.closed = true
