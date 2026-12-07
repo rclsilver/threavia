@@ -13,13 +13,24 @@ import (
 
 func bundle(t *testing.T, files map[string]string) []byte {
 	t.Helper()
+	return bundleWithModes(t, files, nil)
+}
+
+// bundleWithModes packs files with the tar mode given for each, 0644 for the
+// others.
+func bundleWithModes(t *testing.T, files map[string]string, modes map[string]int64) []byte {
+	t.Helper()
 
 	var packed bytes.Buffer
 	gz := gzip.NewWriter(&packed)
 	writer := tar.NewWriter(gz)
 	for name, content := range files {
+		mode, ok := modes[name]
+		if !ok {
+			mode = 0o644
+		}
 		if err := writer.WriteHeader(&tar.Header{
-			Name: name, Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg,
+			Name: name, Mode: mode, Size: int64(len(content)), Typeflag: tar.TypeReg,
 		}); err != nil {
 			t.Fatalf("packing the bundle: %v", err)
 		}
@@ -209,6 +220,47 @@ func TestDiscoverReadsLocalSkills(t *testing.T) {
 	}
 	if !found[0].Available {
 		t.Fatal("a discovered local skill is available")
+	}
+}
+
+// TestCacheKeepsOnlyTheExecutableBit pins both halves of what a backend makes of
+// a bundle's modes: a script a Skill tells the agent to run stays executable,
+// and nothing else arriving over the wire, setuid, setgid, sticky or write
+// access for others, lands on the backend's disk.
+func TestCacheKeepsOnlyTheExecutableBit(t *testing.T) {
+	t.Parallel()
+
+	path, err := NewCache(t.TempDir()).Store("skill-1", "rev-a", bundleWithModes(t, map[string]string{
+		Manifest:         "---\nname: a\n---\n",
+		"forgejo-helper": "#!/usr/bin/env python3\n",
+		"setuid.sh":      "#!/bin/sh\n",
+		"setgid.md":      "notes\n",
+		"sticky.sh":      "#!/bin/sh\n",
+	}, map[string]int64{
+		Manifest:         0o644,
+		"forgejo-helper": 0o755,
+		"setuid.sh":      0o4777,
+		"setgid.md":      0o2666,
+		"sticky.sh":      0o1777,
+	}))
+	if err != nil {
+		t.Fatalf("storing the bundle: %v", err)
+	}
+
+	for name, executable := range map[string]bool{
+		Manifest: false, "forgejo-helper": true, "setuid.sh": true, "setgid.md": false, "sticky.sh": true,
+	} {
+		info, err := os.Stat(filepath.Join(path, name))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		mode := info.Mode()
+		if got := mode.Perm()&0o100 != 0; got != executable {
+			t.Errorf("%s unpacked as %v, want executable = %v", name, mode, executable)
+		}
+		if mode&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 || mode.Perm()&0o022 != 0 {
+			t.Errorf("%s unpacked as %v, want no special bit and no write access for others", name, mode)
+		}
 	}
 }
 

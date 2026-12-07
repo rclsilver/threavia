@@ -268,7 +268,7 @@ func (a *Acquirer) unpackZip(content []byte, root string) error {
 		if err != nil {
 			return fmt.Errorf("%w: %v", ErrInvalidSkill, err)
 		}
-		n, err := a.writeFile(target, body)
+		n, err := a.writeFile(target, body, bundleMode(entry.Mode()))
 		_ = body.Close()
 		if err != nil {
 			return err
@@ -309,7 +309,7 @@ func (a *Acquirer) unpackTarGz(content []byte, root string) error {
 		if err != nil {
 			return err
 		}
-		n, err := a.writeFile(target, reader)
+		n, err := a.writeFile(target, reader, bundleMode(header.FileInfo().Mode()))
 		if err != nil {
 			return err
 		}
@@ -320,11 +320,11 @@ func (a *Acquirer) unpackTarGz(content []byte, root string) error {
 }
 
 // writeFile stores one bounded entry.
-func (a *Acquirer) writeFile(target string, body io.Reader) (int64, error) {
+func (a *Acquirer) writeFile(target string, body io.Reader, mode os.FileMode) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return 0, fmt.Errorf("prepare %s: %w", filepath.Dir(target), err)
 	}
-	file, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	file, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 	if err != nil {
 		return 0, fmt.Errorf("write %s: %w", target, err)
 	}
@@ -335,6 +335,16 @@ func (a *Acquirer) writeFile(target string, body io.Reader) (int64, error) {
 		return written, fmt.Errorf("write %s: %w", target, err)
 	}
 	return written, nil
+}
+
+// bundleMode is the only part of a file's mode a bundle keeps: whether it is
+// executable, so a script a Skill tells the agent to run still runs. Setuid,
+// setgid, sticky and write access for others are not a third party's to decide.
+func bundleMode(source os.FileMode) os.FileMode {
+	if source&0o111 != 0 {
+		return 0o755
+	}
+	return 0o644
 }
 
 // safeJoin resolves an archive entry inside root, refusing anything that would
@@ -403,6 +413,7 @@ func requireManifest(directory string) error {
 // unchanged Skill is visibly a no-op.
 func (a *Acquirer) pack(directory string) (Bundle, error) {
 	var paths []string
+	modes := make(map[string]os.FileMode)
 	err := filepath.WalkDir(directory, func(current string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -416,7 +427,13 @@ func (a *Acquirer) pack(directory string) (Bundle, error) {
 		if err != nil {
 			return err
 		}
-		paths = append(paths, filepath.ToSlash(relative))
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		relative = filepath.ToSlash(relative)
+		paths = append(paths, relative)
+		modes[relative] = bundleMode(info.Mode())
 		return nil
 	})
 	if err != nil {
@@ -438,7 +455,7 @@ func (a *Acquirer) pack(directory string) (Bundle, error) {
 		}
 		header := &tar.Header{
 			Name:     relative,
-			Mode:     0o644,
+			Mode:     int64(modes[relative]),
 			Size:     int64(len(content)),
 			Typeflag: tar.TypeReg,
 			// A fixed timestamp: the bundle identity is its content, not when it

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	backendskills "github.com/rclsilver/threavia/internal/backends/shared/skills"
 	"github.com/rclsilver/threavia/internal/core/domain"
 )
 
@@ -299,6 +300,11 @@ func TestAcquireFromGit(t *testing.T) {
 			t.Fatalf("bundle carries repository metadata: %s", name)
 		}
 	}
+	// git records a script as 100755: the bundle keeps it runnable.
+	if got := modes(t, bundle); got["scripts/check.sh"] != 0o755 || got[Manifest] != 0o644 {
+		t.Fatalf("scripts/check.sh packed as %o and %s as %o, want 755 and 644",
+			got["scripts/check.sh"], Manifest, got[Manifest])
+	}
 
 	// A raw commit takes the checkout path, which must still read it as a
 	// revision and not as a path.
@@ -367,6 +373,30 @@ func TestLocalGitSourcesAreRefusedByDefault(t *testing.T) {
 		domain.SkillSource{Type: domain.SkillSourceGit, URL: "file:///etc"}, nil)
 	if !errors.Is(err, ErrInvalidSkill) {
 		t.Fatalf("got %v, want ErrInvalidSkill", err)
+	}
+}
+
+// modes reads back the tar mode of every entry of a packed bundle.
+func modes(t *testing.T, bundle Bundle) map[string]int64 {
+	t.Helper()
+
+	gz, err := gzip.NewReader(bytes.NewReader(bundle.Content))
+	if err != nil {
+		t.Fatalf("reading the bundle: %v", err)
+	}
+	defer func() { _ = gz.Close() }()
+
+	found := make(map[string]int64)
+	reader := tar.NewReader(gz)
+	for {
+		header, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return found
+		}
+		if err != nil {
+			t.Fatalf("reading the bundle: %v", err)
+		}
+		found[header.Name] = header.Mode
 	}
 }
 
@@ -532,6 +562,77 @@ func TestDescribeFallsBackToTheDirectoryName(t *testing.T) {
 		name, description := describe([]byte(tc.manifest), "directory")
 		if name != tc.name || description != tc.description {
 			t.Errorf("%s: got %q, %q; want %q, %q", tc.label, name, description, tc.name, tc.description)
+		}
+	}
+}
+
+// TestAnArchiveKeepsOnlyTheExecutableBit pins both halves of the bundle mode:
+// a script the manifest tells the agent to run stays executable, and nothing
+// else of a third party's mode survives, neither setuid, setgid or sticky nor
+// write access for others.
+func TestAnArchiveKeepsOnlyTheExecutableBit(t *testing.T) {
+	t.Parallel()
+
+	for _, format := range []string{"tar.gz", "zip"} {
+		packed := archive(t, format, []archiveFile{
+			{name: Manifest, content: manifest, mode: 0o664},
+			{name: "run.sh", content: "#!/bin/sh\n", mode: 0o775},
+			{name: "setuid.sh", content: "#!/bin/sh\n", mode: 0o4777},
+			{name: "setgid.sh", content: "#!/bin/sh\n", mode: 0o2755},
+			{name: "sticky.sh", content: "#!/bin/sh\n", mode: 0o1755},
+			{name: "shared.md", content: "notes\n", mode: 0o666},
+		})
+		bundle, err := NewAcquirer(DefaultLimits()).Acquire(context.Background(),
+			domain.SkillSource{Type: domain.SkillSourceUpload, URL: "skill." + format}, bytes.NewReader(packed))
+		if err != nil {
+			t.Fatalf("%s: acquiring the skill: %v", format, err)
+		}
+
+		want := map[string]int64{
+			Manifest: 0o644, "run.sh": 0o755, "setuid.sh": 0o755,
+			"setgid.sh": 0o755, "sticky.sh": 0o755, "shared.md": 0o644,
+		}
+		got := modes(t, bundle)
+		for name, mode := range want {
+			if got[name] != mode {
+				t.Errorf("%s: %s packed as %o, want %o", format, name, got[name], mode)
+			}
+		}
+	}
+}
+
+// TestAnImportedScriptStaysExecutableOnTheBackend follows the forgejo Skill
+// from its archive to the backend cache: its manifest runs forgejo-helper
+// directly, which failed with "Permission denied" once both ends wrote every
+// file as 0644.
+func TestAnImportedScriptStaysExecutableOnTheBackend(t *testing.T) {
+	t.Parallel()
+
+	for _, format := range []string{"tar.gz", "zip"} {
+		bundle, err := NewAcquirer(DefaultLimits()).Acquire(context.Background(),
+			domain.SkillSource{Type: domain.SkillSourceUpload, URL: "forgejo." + format},
+			bytes.NewReader(forgejoArchive(t, format)))
+		if err != nil {
+			t.Fatalf("%s: acquiring the skill: %v", format, err)
+		}
+
+		cached, err := backendskills.NewCache(t.TempDir()).Store("forgejo", bundle.InstalledRevision, bundle.Content)
+		if err != nil {
+			t.Fatalf("%s: unpacking on the backend: %v", format, err)
+		}
+		helper, err := os.Stat(filepath.Join(cached, "forgejo-helper"))
+		if err != nil {
+			t.Fatalf("%s: %v", format, err)
+		}
+		if helper.Mode().Perm()&0o100 == 0 {
+			t.Fatalf("%s: forgejo-helper unpacked as %v, want it executable", format, helper.Mode())
+		}
+		manifestInfo, err := os.Stat(filepath.Join(cached, Manifest))
+		if err != nil {
+			t.Fatalf("%s: %v", format, err)
+		}
+		if manifestInfo.Mode().Perm()&0o111 != 0 {
+			t.Fatalf("%s: %s unpacked as %v, want it not executable", format, Manifest, manifestInfo.Mode())
 		}
 	}
 }

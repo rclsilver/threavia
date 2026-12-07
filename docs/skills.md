@@ -145,11 +145,15 @@ is interpreted by that provider, not translated by Threavia.
 Keep supporting files beneath the skill directory and refer to them relative
 to that directory, not the Job's working directory. Core bundles contain
 regular files; symlinks and special files are omitted. Both Core packing and
-backend extraction normalize files to mode `0644`, so executable bits are not
-preserved. Invoke a script with an installed interpreter, such as
-`sh <skill-directory>/scripts/check.sh` or
-`python3 <skill-directory>/scripts/check.py`, after checking that interpreter
-is available. A backend-local skill keeps its host permissions, but relying on
+backend extraction keep only whether a file is executable: an executable file
+becomes mode `0755`, any other `0644`, and setuid, setgid, sticky and write
+access for others are dropped. A script with a shebang can therefore be run
+directly, as `<skill-directory>/scripts/check.sh`; its interpreter still has
+to be installed, so check that it is available. A bundle packed before Threavia
+kept executable bits holds every file as `0644`: reinstall the skill to repack
+it. A backend reuses a revision it already cached, so a git skill reinstalled
+at the same commit keeps its old copy there; an archive gets a new revision,
+its checksum. A backend-local skill keeps its host permissions, but relying on
 them makes it less portable to a Core-managed bundle.
 
 Treat cached skill revisions as immutable. Write generated files to the Job's

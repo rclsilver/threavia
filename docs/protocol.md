@@ -354,8 +354,11 @@ backend expose a Skill that only exists behind a corporate network, and what
 lets a handoff report that another backend cannot run it (section 18).
 
 The bundle is a tar.gz of the skill directory rooted at `SKILL.md`, with
-supporting regular files and relative paths preserved. Executable bits are
-normalized to `0644`; scripts need an installed interpreter. The
+supporting regular files and relative paths preserved. A file's mode is
+normalized to `0755` when it is executable and `0644` otherwise; a backend
+applies the same rule when it unpacks, so no other bit (setuid, setgid,
+sticky, write access for others) reaches its disk. Scripts still need an
+installed interpreter. The
 [Claude/Codex compatibility matrix](skills.md) describes native discovery,
 supporting files and policy enforcement without changing this wire format.
 

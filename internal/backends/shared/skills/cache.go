@@ -118,7 +118,7 @@ func unpack(bundle []byte, root string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return fmt.Errorf("prepare %s: %w", filepath.Dir(target), err)
 		}
-		file, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		file, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, bundleMode(header.FileInfo().Mode()))
 		if err != nil {
 			return fmt.Errorf("write %s: %w", target, err)
 		}
@@ -131,6 +131,16 @@ func unpack(bundle []byte, root string) error {
 			return fmt.Errorf("write %s: %w", target, closeErr)
 		}
 	}
+}
+
+// bundleMode keeps only whether a bundle entry is executable, so a script a
+// Skill tells the agent to run still runs. Setuid, setgid, sticky and write
+// access for others never come from what arrives over the wire.
+func bundleMode(entry os.FileMode) os.FileMode {
+	if entry&0o111 != 0 {
+		return 0o755
+	}
+	return 0o644
 }
 
 // safeJoin resolves a bundle entry inside root, refusing anything that escapes.
