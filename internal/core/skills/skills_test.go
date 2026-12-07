@@ -369,3 +369,169 @@ func TestLocalGitSourcesAreRefusedByDefault(t *testing.T) {
 		t.Fatalf("got %v, want ErrInvalidSkill", err)
 	}
 }
+
+// archiveFile is one entry of a test archive, with the Unix mode its source
+// gave it, special bits included.
+type archiveFile struct {
+	name    string
+	content string
+	mode    int64
+}
+
+// archive packs files as a .tar.gz or a .zip, recording each mode as a tool on
+// Unix does.
+func archive(t *testing.T, format string, files []archiveFile) []byte {
+	t.Helper()
+
+	var packed bytes.Buffer
+	if format == "zip" {
+		writer := zip.NewWriter(&packed)
+		for _, file := range files {
+			entry, err := writer.CreateHeader(&zip.FileHeader{
+				Name: file.name, Method: zip.Deflate,
+				// Made on Unix, with S_IFREG and the mode in the high bits, as
+				// Info-ZIP writes them.
+				CreatorVersion: 3 << 8,
+				ExternalAttrs:  uint32(0o100000|file.mode) << 16,
+			})
+			if err != nil {
+				t.Fatalf("building the zip: %v", err)
+			}
+			if _, err := entry.Write([]byte(file.content)); err != nil {
+				t.Fatalf("building the zip: %v", err)
+			}
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatalf("closing the zip: %v", err)
+		}
+		return packed.Bytes()
+	}
+
+	gz := gzip.NewWriter(&packed)
+	writer := tar.NewWriter(gz)
+	for _, file := range files {
+		if err := writer.WriteHeader(&tar.Header{
+			Name: file.name, Mode: file.mode, Size: int64(len(file.content)), Typeflag: tar.TypeReg,
+		}); err != nil {
+			t.Fatalf("building the archive: %v", err)
+		}
+		if _, err := writer.Write([]byte(file.content)); err != nil {
+			t.Fatalf("building the archive: %v", err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("closing the archive: %v", err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatalf("closing the archive: %v", err)
+	}
+	return packed.Bytes()
+}
+
+// forgejoManifest is the front matter of the forgejo Skill installed on
+// 2026-12-07, whose description Core recorded as ">-". Only its internal host
+// and file names are replaced: the shape is the point, a folded block over
+// sixteen lines with colons inside it, then a nested metadata map.
+const forgejoManifest = `---
+name: forgejo
+description: >-
+  Forgejo (forgejo.example.invalid) assistant. Migrates a repository from
+  Bitbucket (bitbucket.example.invalid) to Forgejo: imports it through the Forgejo API
+  (code, branches, tags, pull requests), registers it in its CDS project,
+  rewrites the files that reference Bitbucket (clone and web URLs, CDS
+  references, sonar.properties, security.yml, Go settings) in a
+  pull request, then guides the remaining manual changes. Also protects a
+  Forgejo repository: rule of the default branch (pull requests only, signed
+  commits, who can merge, required status checks and approvals) and tag rule,
+  chosen with the user from the teams of the organization. Uses the bundled
+  ` + "`forgejo-helper`" + ` script. Use when the user wants to migrate, move or
+  transfer a repository from Bitbucket or stash to Forgejo, asks what to
+  change in a repository after such a migration, or wants to protect a
+  Forgejo repository, its default branch or its tags (branch protection,
+  merge permissions, required checks, tag protection).
+metadata:
+  status: Experimental
+  category: Community
+---
+
+Run ` + "`<skill-dir>/forgejo-helper`" + ` for every Forgejo call.
+`
+
+// forgejoArchive packs the forgejo Skill with the modes its archive carried:
+// group-writable files, and a helper script the manifest tells the agent to run
+// directly.
+func forgejoArchive(t *testing.T, format string) []byte {
+	t.Helper()
+
+	return archive(t, format, []archiveFile{
+		{name: "forgejo/" + Manifest, content: forgejoManifest, mode: 0o664},
+		{name: "forgejo/forgejo-helper", content: "#!/usr/bin/env python3\nprint('ok')\n", mode: 0o775},
+		{name: "forgejo/references/migration.md", content: "details\n", mode: 0o664},
+	})
+}
+
+// TestAFoldedDescriptionIsReadAsText pins what a person sees of a Skill in the
+// lists and what an agent is told it is for: the whole description, not the
+// YAML indicator that introduces it.
+func TestAFoldedDescriptionIsReadAsText(t *testing.T) {
+	t.Parallel()
+
+	bundle, err := NewAcquirer(DefaultLimits()).Acquire(context.Background(),
+		domain.SkillSource{Type: domain.SkillSourceUpload, URL: "forgejo.tar.gz"},
+		bytes.NewReader(forgejoArchive(t, "tar.gz")))
+	if err != nil {
+		t.Fatalf("acquiring the skill: %v", err)
+	}
+
+	if bundle.Name != "forgejo" {
+		t.Fatalf("name = %q, want forgejo", bundle.Name)
+	}
+	if !strings.HasPrefix(bundle.Description, "Forgejo (forgejo.example.invalid) assistant. Migrates a repository from Bitbucket") ||
+		!strings.HasSuffix(bundle.Description, "required checks, tag protection).") {
+		t.Fatalf("description = %q, want the whole folded text", bundle.Description)
+	}
+	// Folded: one line, as the YAML says, whatever the manifest's wrapping.
+	if strings.Contains(bundle.Description, "\n") {
+		t.Fatalf("description = %q, want the lines folded into one", bundle.Description)
+	}
+}
+
+// TestDescribeReadsOnlyTopLevelKeys pins that a key nested in the front matter,
+// under metadata for example, cannot rename a Skill or replace its description.
+func TestDescribeReadsOnlyTopLevelKeys(t *testing.T) {
+	t.Parallel()
+
+	name, description := describe([]byte(`---
+name: deploy-helm
+description: How this project deploys its Helm charts.
+metadata:
+  name: impostor
+  description: A nested value.
+---
+`), "directory")
+	if name != "deploy-helm" || description != "How this project deploys its Helm charts." {
+		t.Fatalf("got %q, %q; want the top-level name and description", name, description)
+	}
+}
+
+// TestDescribeFallsBackToTheDirectoryName pins what a Skill is called when its
+// manifest does not say, or says it in something that is not YAML: the
+// directory it came in, which is still a usable name.
+func TestDescribeFallsBackToTheDirectoryName(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		label, manifest, name, description string
+	}{
+		{"no front matter", "# Deploy\n\nRun the chart tests.\n", "directory", ""},
+		{"invalid yaml", "---\nname: [deploy\ndescription: Deploys.\n---\n", "directory", ""},
+		{"empty name", "---\nname: \"\"\ndescription: Deploys.\n---\n", "directory", "Deploys."},
+		{"quoted values", "---\nname: 'deploy'\ndescription: \"Deploys: the charts.\"\n---\n", "deploy", "Deploys: the charts."},
+		{"windows line endings", "---\r\nname: deploy\r\ndescription: Deploys.\r\n---\r\n", "deploy", "Deploys."},
+	} {
+		name, description := describe([]byte(tc.manifest), "directory")
+		if name != tc.name || description != tc.description {
+			t.Errorf("%s: got %q, %q; want %q, %q", tc.label, name, description, tc.name, tc.description)
+		}
+	}
+}

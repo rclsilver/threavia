@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // Local is a Skill that exists only on this backend (spec section 18).
@@ -86,6 +88,9 @@ func Entries(local []Local) []Entry {
 
 // describe reads the name and description from the SKILL.md front matter,
 // falling back to the directory name.
+//
+// The front matter is parsed as YAML, as the agent reads it: a description is
+// commonly a folded block (">-") spanning several lines.
 func describe(manifest []byte, fallbackName string) (name, description string) {
 	name = fallbackName
 	lines := strings.Split(string(manifest), "\n")
@@ -93,24 +98,24 @@ func describe(manifest []byte, fallbackName string) (name, description string) {
 		return name, ""
 	}
 
+	var front []string
 	for _, line := range lines[1:] {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "---" {
+		if strings.TrimSpace(line) == "---" {
 			break
 		}
-		key, value, found := strings.Cut(trimmed, ":")
-		if !found {
-			continue
-		}
-		value = strings.Trim(strings.TrimSpace(value), `"'`)
-		switch strings.TrimSpace(key) {
-		case "name":
-			if value != "" {
-				name = value
-			}
-		case "description":
-			description = value
-		}
+		front = append(front, line)
 	}
-	return name, description
+	// Top-level keys only: a nested name or description, under metadata for
+	// example, is not the Skill's own.
+	var fields struct {
+		Name        string `yaml:"name"`
+		Description string `yaml:"description"`
+	}
+	if err := yaml.Unmarshal([]byte(strings.Join(front, "\n")), &fields); err != nil {
+		return name, ""
+	}
+	if value := strings.TrimSpace(fields.Name); value != "" {
+		name = value
+	}
+	return name, strings.TrimSpace(fields.Description)
 }

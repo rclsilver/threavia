@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -208,5 +209,84 @@ func TestDiscoverReadsLocalSkills(t *testing.T) {
 	}
 	if !found[0].Available {
 		t.Fatal("a discovered local skill is available")
+	}
+}
+
+// forgejoManifest is the front matter of the forgejo Skill installed on
+// 2026-12-07, whose description was recorded as ">-". Only its internal host
+// and file names are replaced: the shape is the point, a folded block over
+// sixteen lines with colons inside it, then a nested metadata map.
+const forgejoManifest = `---
+name: forgejo
+description: >-
+  Forgejo (forgejo.example.invalid) assistant. Migrates a repository from
+  Bitbucket (bitbucket.example.invalid) to Forgejo: imports it through the Forgejo API
+  (code, branches, tags, pull requests), registers it in its CDS project,
+  rewrites the files that reference Bitbucket (clone and web URLs, CDS
+  references, sonar.properties, security.yml, Go settings) in a
+  pull request, then guides the remaining manual changes. Also protects a
+  Forgejo repository: rule of the default branch (pull requests only, signed
+  commits, who can merge, required status checks and approvals) and tag rule,
+  chosen with the user from the teams of the organization. Uses the bundled
+  ` + "`forgejo-helper`" + ` script. Use when the user wants to migrate, move or
+  transfer a repository from Bitbucket or stash to Forgejo, asks what to
+  change in a repository after such a migration, or wants to protect a
+  Forgejo repository, its default branch or its tags (branch protection,
+  merge permissions, required checks, tag protection).
+metadata:
+  status: Experimental
+  category: Community
+---
+
+Run ` + "`<skill-dir>/forgejo-helper`" + ` for every Forgejo call.
+`
+
+// TestDiscoverReadsAFoldedDescription pins what Core is told of a local Skill
+// and shows in its inventory: the whole description, not the YAML indicator
+// that introduces it.
+func TestDiscoverReadsAFoldedDescription(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	directory := filepath.Join(root, "forgejo")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatalf("creating the skill: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, Manifest), []byte(forgejoManifest), 0o644); err != nil {
+		t.Fatalf("writing the manifest: %v", err)
+	}
+
+	found := Discover([]string{root})
+	if len(found) != 1 || found[0].Name != "forgejo" {
+		t.Fatalf("discovered = %+v, want the forgejo skill", found)
+	}
+	description := found[0].Description
+	if !strings.HasPrefix(description, "Forgejo (forgejo.example.invalid) assistant. Migrates a repository from Bitbucket") ||
+		!strings.HasSuffix(description, "required checks, tag protection).") || strings.Contains(description, "\n") {
+		t.Fatalf("description = %q, want the whole text folded into one line", description)
+	}
+}
+
+// TestDiscoverReadsOnlyTopLevelKeys pins that a key nested in the front matter,
+// under metadata for example, cannot rename a local Skill or replace its
+// description.
+func TestDiscoverReadsOnlyTopLevelKeys(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, Manifest), []byte(`---
+name: corp-deploy
+description: Only on the work laptop.
+metadata:
+  name: impostor
+  description: A nested value.
+---
+`), 0o644); err != nil {
+		t.Fatalf("writing the manifest: %v", err)
+	}
+
+	found := Discover([]string{root})
+	if len(found) != 1 || found[0].Name != "corp-deploy" || found[0].Description != "Only on the work laptop." {
+		t.Fatalf("discovered = %+v, want the top-level name and description", found)
 	}
 }

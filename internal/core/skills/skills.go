@@ -30,6 +30,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/rclsilver/threavia/internal/core/domain"
 )
 
@@ -479,6 +481,9 @@ func (a *Acquirer) pack(directory string) (Bundle, error) {
 // describe reads the name and description out of the SKILL.md front matter,
 // falling back to the directory name. Core only reads these two fields: the rest
 // of the manifest is for the agent, and Core does not interpret it.
+//
+// The front matter is parsed as YAML, as the agent reads it: a description is
+// commonly a folded block (">-") spanning several lines.
 func describe(manifest []byte, fallbackName string) (name, description string) {
 	name = fallbackName
 	lines := strings.Split(string(manifest), "\n")
@@ -486,26 +491,26 @@ func describe(manifest []byte, fallbackName string) (name, description string) {
 		return name, ""
 	}
 
+	var front []string
 	for _, line := range lines[1:] {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "---" {
+		if strings.TrimSpace(line) == "---" {
 			break
 		}
-		key, value, found := strings.Cut(trimmed, ":")
-		if !found {
-			continue
-		}
-		value = strings.Trim(strings.TrimSpace(value), `"'`)
-		switch strings.TrimSpace(key) {
-		case "name":
-			if value != "" {
-				name = value
-			}
-		case "description":
-			description = value
-		}
+		front = append(front, line)
 	}
-	return name, description
+	// Top-level keys only: a nested name or description, under metadata for
+	// example, is not the Skill's own.
+	var fields struct {
+		Name        string `yaml:"name"`
+		Description string `yaml:"description"`
+	}
+	if err := yaml.Unmarshal([]byte(strings.Join(front, "\n")), &fields); err != nil {
+		return name, ""
+	}
+	if value := strings.TrimSpace(fields.Name); value != "" {
+		name = value
+	}
+	return name, strings.TrimSpace(fields.Description)
 }
 
 // validateRemoteURL refuses anything but the schemes a source may use. It keeps

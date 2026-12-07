@@ -134,10 +134,11 @@ compatibility contract for these adapters, not a claim about every CLI version.
 
 ## Portable skill authoring
 
-Use a simple YAML front matter with a stable `name` and a one-line
-`description`; include when the skill applies. Threavia's metadata reader is
-line based, so do not rely on multiline YAML values for the inventory. Keep
-the name usable in a directory and in a `$name` mention (letters, digits,
+Use a YAML front matter with a stable `name` and a `description`; include
+when the skill applies. Threavia reads these two top-level keys as YAML, so a
+folded (`>-`) or literal (`|`) description works; a front matter that is not
+valid YAML leaves the skill named after its directory, with no description.
+Keep the name usable in a directory and in a `$name` mention (letters, digits,
 underscores and hyphens are a portable choice). Provider-specific front matter
 is interpreted by that provider, not translated by Threavia.
 
