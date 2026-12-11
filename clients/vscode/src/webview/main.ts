@@ -36,6 +36,7 @@ import { renderMarkdown, renderQuestion } from './markdown';
 import { createModelSettings } from './model-settings';
 import { createSuggestions } from './suggestions';
 import { composerCommands, promptHistory, recall, renameRequest } from '../../../shared/composer';
+import { elapsed } from '../../../shared/thinking';
 
 /**
  * The conversation, drawn in a webview.
@@ -224,7 +225,9 @@ composer.addEventListener('submit', (event) => {
   submit();
 });
 
-const bottom = h('div', { class: 'bottom' }, attention, receipts, composer);
+// Above what waits for the person: under the last thing the agent did.
+const thinkingLine = h('div', { class: 'thinking-line', hidden: true });
+const bottom = h('div', { class: 'bottom' }, thinkingLine, attention, receipts, composer);
 document.body.append(header, timelineFrame, bottom);
 
 const follower = new Follower(scroller, list, () => onMove());
@@ -241,6 +244,28 @@ const follower = new Follower(scroller, list, () => onMove());
   }, midnight.getTime() - Date.now());
 })();
 
+// ---------------------------------------------------------------- thinking
+
+let thinkingTimer: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * Says the agent is thinking, and for how long. A thought can last minutes
+ * with nothing else reaching the timeline, which looks like a stalled Job. Not
+ * a live region: a screen reader would announce it every second.
+ */
+function renderThinking() {
+  const thinkingFor = start ? undefined : view?.thinkingFor;
+  // Anchored on this page's clock when the view arrives.
+  const since = thinkingFor === undefined ? undefined : Date.now() - thinkingFor;
+  clearInterval(thinkingTimer);
+  thinkingTimer = undefined;
+  thinkingLine.hidden = since === undefined;
+  if (since === undefined) return;
+  const draw = () => thinkingLine.replaceChildren(icon('sparkle'), h('span', {}, `Thinking… ${elapsed(Date.now() - since)}`));
+  draw();
+  thinkingTimer = setInterval(draw, 1000);
+}
+
 // ---------------------------------------------------------------- messages
 
 window.addEventListener('message', (message: MessageEvent<HostMessage>) => {
@@ -251,6 +276,7 @@ window.addEventListener('message', (message: MessageEvent<HostMessage>) => {
       savingModel = view.modelSettings?.saving ?? false;
       renderHeader();
       renderAttention();
+      renderThinking();
       renderComposer();
       renderTimeline();
       break;
@@ -258,6 +284,7 @@ window.addEventListener('message', (message: MessageEvent<HostMessage>) => {
       start = data.start;
       persist();
       renderHeader();
+      renderThinking();
       renderComposer();
       renderTimeline();
       field.focus();

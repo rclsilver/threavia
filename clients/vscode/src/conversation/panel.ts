@@ -2,6 +2,7 @@ import { mediaType } from '../../../shared/media';
 import { learningSource, requestLearningCapture } from '../../../shared/learnings';
 import { firstUnread, readUpTo, wokeFromSnooze } from '../../../shared/sessions';
 import { backendTargets, modelPill } from '../../../shared/composer';
+import { nextSignal, thinkingSince, type Signal } from '../../../shared/thinking';
 import { artifactKind } from './format';
 import * as vscode from 'vscode';
 
@@ -74,6 +75,16 @@ const NEW_SESSION = 'New session';
 
 /** How long a liveness signal says something: past it, the agent is just working. */
 const ACTIVITY_FOR = 30_000;
+
+/**
+ * How long the agent has been thinking, if it is. A duration rather than a
+ * start time: the webview may run on another machine than this extension, as
+ * with Remote-SSH or WSL, and the two clocks need not agree.
+ */
+function thinkingFor(signal: Signal | undefined, now: number): number | undefined {
+  const since = thinkingSince(signal, now, ACTIVITY_FOR);
+  return since === null ? undefined : now - since;
+}
 
 /** What every panel shares, whichever Core it shows. */
 export interface Services {
@@ -315,7 +326,7 @@ class ConversationPanel {
   private modelError: string | undefined;
   private repositoryError: string | undefined;
   private repositoryWatch: vscode.Disposable | undefined;
-  private activity: { kind: string; at: number } | undefined;
+  private activity: Signal | undefined;
   private exhausted = false;
   private loadingEarlier = false;
   private ready = false;
@@ -375,9 +386,12 @@ class ConversationPanel {
       }),
       bus.on('activity', (activity) => {
         if (!this.sessionId || activity.sessionId !== this.sessionId) return;
-        this.activity = { kind: activity.kind, at: activity.at };
+        this.activity = nextSignal(this.activity, activity, ACTIVITY_FOR);
         clearTimeout(this.activityTimer);
-        this.activityTimer = setTimeout(() => this.postView(), ACTIVITY_FOR);
+        // A little past the lifetime: a timer can fire a few milliseconds
+        // early against Date.now(), and a signal still fresh then would keep
+        // the thinking counter running until the next event.
+        this.activityTimer = setTimeout(() => this.postView(), ACTIVITY_FOR + 100);
         this.postView();
       }),
       // A panel restored before Core answered, or one that lost it, tries
@@ -638,6 +652,7 @@ class ConversationPanel {
       learnings: { sourceJobId: learningSource({ session: this.session, jobs: this.jobs })?.id, pending: this.capturingLearnings, error: this.learningError },
       repository: repo && text ? { text, status: repo, fetching: this.fetchingRepository, error: this.repositoryError } : undefined,
       activity: active?.status === 'RUNNING' && fresh ? humanise(fresh) : undefined,
+      thinkingFor: active?.status === 'RUNNING' ? thinkingFor(this.activity, Date.now()) : undefined,
       pending: pendingJobs(this.jobs),
       active: active && { id: active.id, status: active.status, model: active.model, effort: active.effort, backendWait: active.backendWait },
       deliveries: deliveriesFor(active, this.backend),

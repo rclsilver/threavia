@@ -28,6 +28,11 @@ export interface SessionView {
   repository?: { text: string; status: Repository; fetching?: boolean; error?: string };
   /** A liveness signal, shown only while a Job runs. */
   activity?: string;
+  /**
+   * How long the agent had been thinking when this view was sent, while a Job
+   * runs. A duration, because the webview's clock may not be the extension's.
+   */
+  thinkingFor?: number;
   /** Every Job still going, so a message can carry its own stop. */
   pending: Record<string, JobStatus>;
   /** The Job Stop and Escape stop. */

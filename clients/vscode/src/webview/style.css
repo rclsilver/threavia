@@ -258,6 +258,18 @@ body.full-width { --reading: 100%; }
 .activity {
   color: var(--accent);
 }
+.thinking-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 2px;
+  color: var(--accent);
+  font-size: 13px;
+  line-height: 20px;
+}
+.thinking-line .codicon {
+  font-size: 14px;
+}
 
 /* ------------------------------------------------------------ timeline */
 
