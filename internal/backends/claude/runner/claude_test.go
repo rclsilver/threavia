@@ -35,6 +35,9 @@ type recordingSink struct {
 	usage     *backendv1.Usage
 	summary   string
 	failure   string
+	// progress holds the kinds of the liveness signals, apart from events:
+	// they are not history, and other tests compare the timeline exactly.
+	progress []string
 }
 
 func (s *recordingSink) record(format string, args ...any) {
@@ -122,7 +125,17 @@ func (s *recordingSink) JobCancelled(_ context.Context, _, _ string, usage *back
 	return nil
 }
 
-func (s *recordingSink) Progress(context.Context, string, string, string, string) {}
+func (s *recordingSink) Progress(_ context.Context, _, _, kind, _ string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.progress = append(s.progress, kind)
+}
+
+func (s *recordingSink) progresses() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.progress...)
+}
 
 func (s *recordingSink) timeline() []string {
 	s.mu.Lock()
@@ -953,6 +966,51 @@ if IFS= read -r more; then echo '{"type":"result","subtype":"success","is_error"
 			}
 			if sink.summary != "done" {
 				t.Errorf("summary = %q, want the turn that ended the job", sink.summary)
+			}
+		})
+	}
+}
+
+// TestThinkingReachesTheClients pins that a thought shows on the clients.
+// Claude Code reports thinking about once a second while the model reasons,
+// and nothing else reaches the timeline meanwhile: a long thought looked like
+// a stalled Job. The frames become one thinking signal per five seconds, and
+// what follows ends it at once: the agent's text or tool call, or the end of
+// the turn, interrupted or not. The thought itself arrives as a message of its
+// own, often empty, which ends nothing: a frame after it is the same thought.
+func TestThinkingReachesTheClients(t *testing.T) {
+	t.Parallel()
+
+	for name, end := range map[string]string{
+		"an answer": `echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}'`,
+		"a tool call": `echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{}}]}}'
+echo '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}'`,
+		"the end of the turn": ``,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			script := `
+echo '{"type":"user","isReplay":true,"message":{"role":"user","content":"first"}}'
+echo '{"type":"system","subtype":"init","session_id":"s1"}'
+echo '{"type":"system","subtype":"thinking_tokens","estimated_tokens":50}'
+echo '{"type":"system","subtype":"thinking_tokens","estimated_tokens":300}'
+echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"x"}]}}'
+echo '{"type":"system","subtype":"thinking_tokens","estimated_tokens":700}'
+` + end + `
+echo '{"type":"result","subtype":"success","is_error":false,"result":"done"}'
+`
+			binary, _ := fakeClaude(t, script)
+			sink := &recordingSink{}
+			if err := newRunner(t, binary).Run(context.Background(), runner.StartParams{
+				RunID: "run-1", JobID: "job-1", Prompt: "first", WorkingDirectory: t.TempDir(),
+			}, sink); err != nil {
+				t.Fatalf("running the job: %v", err)
+			}
+
+			want := []string{"agent.working", "thinking", "agent.working"}
+			if got := sink.progresses(); !slices.Equal(got, want) {
+				t.Errorf("liveness signals = %v, want %v: ready, one signal for the thought, then %s ending it", got, want, name)
 			}
 		})
 	}

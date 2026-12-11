@@ -114,6 +114,20 @@ func (o outcome) stoppedUsage() *backendv1.Usage {
 	return total
 }
 
+// acts reports whether the message says or does something: text or a tool
+// call, as opposed to a thought alone.
+func (m *providerMessage) acts() bool {
+	if m == nil {
+		return false
+	}
+	for _, block := range m.Content {
+		if block.Type == "tool_use" || (block.Type == "text" && strings.TrimSpace(block.Text) != "") {
+			return true
+		}
+	}
+	return false
+}
+
 type contentBlock struct {
 	Type string `json:"type"`
 
@@ -164,6 +178,9 @@ func (c *Claude) consume(ctx context.Context, stdout io.Reader, params StartPara
 	scanner.Buffer(make([]byte, 0, 64<<10), maxLine)
 	echoes := 0
 	bound := false
+	// Nothing else reaches the clients while the model reasons, which can
+	// last minutes: a thought would look like a stalled Job.
+	var thinking contract.ThinkingSignal
 
 	for scanner.Scan() {
 		raw := strings.TrimSpace(scanner.Text())
@@ -216,6 +233,9 @@ func (c *Claude) consume(ctx context.Context, stdout io.Reader, params StartPara
 			if line.Subtype == "background_tasks_changed" {
 				c.backgroundChanged(params.JobID, line.Tasks)
 			}
+			if line.Subtype == "thinking_tokens" && thinking.Frame(time.Now()) {
+				sink.Progress(ctx, params.RunID, params.JobID, contract.ProgressThinking, "")
+			}
 
 		case "assistant":
 			result.pending = result.pending.observe(line.Message)
@@ -240,6 +260,11 @@ func (c *Claude) consume(ctx context.Context, stdout io.Reader, params StartPara
 			if !bound && params.NativeSessionID != "" {
 				result.nativeBound = sink.NativeSessionBound(ctx, params.RunID, params.JobID, params.NativeSessionID) == nil
 				bound = true
+			}
+			// The thought arrives as a message of its own; what follows it
+			// is what ends it.
+			if line.Message.acts() && thinking.Acted() {
+				sink.Progress(ctx, params.RunID, params.JobID, contract.ProgressWorking, "")
 			}
 			if stopped := c.emitAssistant(ctx, params, line, toolNames, sink, &actions); stopped != "" {
 				result.stoppedBy = stopped
@@ -271,6 +296,11 @@ func (c *Claude) consume(ctx context.Context, stdout io.Reader, params StartPara
 			}
 			result.usage = addUsage(result.usage, normaliseUsage(line))
 			result.pending = nil
+			// A turn that ends, interrupted or not, ends its thought: the
+			// next one counts from zero.
+			if thinking.Acted() {
+				sink.Progress(ctx, params.RunID, params.JobID, contract.ProgressWorking, "")
+			}
 			c.turnEnded(params.JobID)
 
 		default:
