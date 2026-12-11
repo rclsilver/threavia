@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -348,5 +349,34 @@ func TestToolsRemainBlockedUntilPolicyHookConfirmation(t *testing.T) {
 	result, err = c.preTool(context.Background(), live, p.JobID, event)
 	if err != nil || result.(map[string]any)["decision"] == "block" {
 		t.Fatalf("confirmed hook blocked read: %v %v", result, err)
+	}
+}
+
+// TestReasoningIsThinking pins that Codex reasoning reaches the clients as a
+// thought, the same kind Claude's does, at most once per five seconds, and
+// that the answer that follows reads as output again. Output and a tool that
+// prints nothing both end the thought, so the next one signals at once.
+func TestReasoningIsThinking(t *testing.T) {
+	c, p, sink := provider(t, "reasoning")
+	if err := c.Run(context.Background(), p, sink); err != nil {
+		t.Fatal(err)
+	}
+	if sink.code != "" || sink.summary != "done" {
+		t.Fatalf("the turn failed: %s: %s", sink.code, sink.summary)
+	}
+	if kind := sink.payloads["progress:weighing"]["kind"]; kind != "thinking" {
+		t.Errorf("reasoning reached the clients as %v, want thinking", kind)
+	}
+	if slices.Contains(sink.events, "progress:options") {
+		t.Errorf("a second reasoning delta within five seconds sent another signal: %v", sink.events)
+	}
+	if kind := sink.payloads["progress:done"]["kind"]; kind != "provider_output" {
+		t.Errorf("the answer reached the clients as %v, want provider_output", kind)
+	}
+	if kind := sink.payloads["progress:more"]["kind"]; kind != "thinking" {
+		t.Errorf("a thought right after output reached the clients as %v, want thinking at once", kind)
+	}
+	if kind := sink.payloads["progress:again"]["kind"]; kind != "thinking" {
+		t.Errorf("a thought right after a silent tool reached the clients as %v, want thinking at once", kind)
 	}
 }

@@ -332,6 +332,9 @@ func (c *Codex) drive(ctx, reportCtx context.Context, r *rpc, live *execution, p
 	root := thread.Thread.ID
 	compactionPulse := time.NewTicker(5 * time.Second)
 	defer compactionPulse.Stop()
+	// Reasoning reaches the clients as a thought, the same kind Claude's
+	// does, without a signal for every delta.
+	var thinking contract.ThinkingSignal
 	for {
 		var msg message
 		if len(pending) > 0 {
@@ -433,7 +436,13 @@ func (c *Codex) drive(ctx, reportCtx context.Context, r *rpc, live *execution, p
 				cancel()
 			}
 			live.mu.Unlock()
-		case "item/agentMessage/delta", "item/reasoning/summaryTextDelta", "item/commandExecution/outputDelta":
+		case "item/reasoning/summaryTextDelta":
+			if thinking.Frame(time.Now()) {
+				sink.Progress(reportCtx, p.RunID, p.JobID, contract.ProgressThinking, str(payload, "delta"))
+			}
+		case "item/agentMessage/delta", "item/commandExecution/outputDelta":
+			// Output ends the thought: the next one signals at once.
+			thinking.Acted()
 			sink.Progress(reportCtx, p.RunID, p.JobID, "provider_output", str(payload, "delta"))
 		case "item/started", "item/completed":
 			item, _ := payload["item"].(map[string]any)
@@ -490,6 +499,11 @@ func (c *Codex) drive(ctx, reportCtx context.Context, r *rpc, live *execution, p
 				continue
 			}
 			if msg.Method == "item/started" {
+				// A tool can run with no output at all: its start ends the
+				// thought, or the clients would show one while it runs.
+				if thinking.Acted() {
+					sink.Progress(reportCtx, p.RunID, p.JobID, contract.ProgressWorking, "")
+				}
 				actions++
 				if p.Policy.MaxActions > 0 && actions > p.Policy.MaxActions {
 					out.code = "POLICY_LIMIT"
@@ -558,6 +572,10 @@ func (c *Codex) drive(ctx, reportCtx context.Context, r *rpc, live *execution, p
 				}
 				live.mu.Unlock()
 				continue
+			}
+			// A turn that ends, interrupted or not, ends its thought.
+			if thinking.Acted() {
+				sink.Progress(reportCtx, p.RunID, p.JobID, contract.ProgressWorking, "")
 			}
 			live.mu.Lock()
 			live.approvals = nil

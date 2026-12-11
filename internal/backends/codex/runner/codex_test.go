@@ -476,6 +476,22 @@ func TestProviderProcess(t *testing.T) {
 				complete(turn)
 				continue
 			}
+			if scenario == "reasoning" {
+				reason := func(delta string) {
+					notify("item/reasoning/summaryTextDelta", map[string]any{"threadId": "thread-1", "delta": delta})
+				}
+				reason("weighing")
+				reason("options")
+				notify("item/agentMessage/delta", map[string]any{"threadId": "thread-1", "delta": "partial"})
+				reason("more")
+				silent := map[string]any{"id": "cmd-9", "type": "commandExecution", "command": "true", "status": "inProgress"}
+				notify("item/started", map[string]any{"threadId": "thread-1", "item": silent})
+				reason("again")
+				silent["status"] = "completed"
+				notify("item/completed", map[string]any{"threadId": "thread-1", "item": silent})
+				complete(turn)
+				continue
+			}
 			if scenario == "crash" {
 				os.Exit(12)
 			}
