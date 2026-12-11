@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { EventStream, type Activity } from '@/api/stream';
+import { EventStream } from '@/api/stream';
 import { followPresence } from '@/lib/presence';
 import { StreamContext } from '@/use-stream';
+import { nextSignal, thinkingSince, type Signal } from '../../../clients/shared/thinking';
 
 /** How long a liveness signal keeps saying the agent is working. */
 const ACTIVITY_TTL = 15_000;
@@ -18,7 +19,7 @@ export function StreamProvider({ children, demo = false }: { children: ReactNode
   const queries = useQueryClient();
   // The demo plays Core events locally through the same cache updates.
   const [connected, setConnected] = useState(demo);
-  const [activity, setActivity] = useState<Record<string, Activity>>({});
+  const [activity, setActivity] = useState<Record<string, Signal>>({});
   const stream = useRef<EventStream | null>(null);
 
   stream.current ??= new EventStream(queries);
@@ -56,7 +57,7 @@ export function StreamProvider({ children, demo = false }: { children: ReactNode
         void queries.invalidateQueries({ type: 'active' });
       }
     }, (signal) => {
-      setActivity((current) => ({ ...current, [signal.sessionId]: signal }));
+      setActivity((current) => ({ ...current, [signal.sessionId]: nextSignal(current[signal.sessionId], signal, ACTIVITY_TTL) }));
     });
     // Focus, visibility and network events arrive together, and a healthy
     // stream needs none of them: only a stale or dropped one is replaced.
@@ -99,11 +100,17 @@ export function StreamProvider({ children, demo = false }: { children: ReactNode
     [activity],
   );
 
+  const thinking = useCallback(
+    (sessionId: string) => thinkingSince(activity[sessionId], Date.now(), ACTIVITY_TTL),
+    [activity],
+  );
+
   return (
     <StreamContext
       value={{
         connected,
         activity: lastSeen,
+        thinkingSince: thinking,
       }}
     >
       {children}

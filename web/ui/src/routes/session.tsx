@@ -28,6 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { RepositoryStatus } from '@/components/repository-status';
 import { MonitorsPanel } from '@/components/monitors';
 import { ReviewNotice } from '@/components/review-notice';
+import { ThinkingLine } from '@/components/thinking-line';
 import { Timeline, type Pending } from '@/components/timeline';
 import { Button } from '@/components/ui/button';
 import { useStream } from '@/use-stream';
@@ -43,7 +44,7 @@ const FINISHED = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
 
 export function SessionView() {
   const { sessionId } = useParams({ from: '/sessions/$sessionId' });
-  const { activity } = useStream();
+  const { activity, thinkingSince } = useStream();
   const snapshot = useSnapshot(sessionId);
   const cancel = useCancelJob(sessionId);
   const withdraw = useWithdrawJob(sessionId);
@@ -138,6 +139,8 @@ export function SessionView() {
   const data = snapshot.data;
   const active = data.jobs.find((job) => !FINISHED.has(job.status));
   const working = activity(sessionId);
+  // Only while the Job runs: a signal can outlive the Job it describes.
+  const thinking = active?.status === 'RUNNING' ? thinkingSince(sessionId) : null;
 
   // A message can reach the running work only if something is running to
   // receive it, and only the way the backend holding the Session announced.
@@ -277,6 +280,10 @@ export function SessionView() {
         earlier={earlier}
         unreadFrom={opened.current?.id === sessionId ? opened.current.from : undefined}
       />
+
+      {/* Under the last thing the agent did, where the eye already is: a
+          thought is otherwise a stretch where nothing seems to happen. */}
+      {thinking !== null && <ThinkingLine since={thinking} />}
 
       {/* What is waiting for the user sits between the last thing the agent
           wrote and the field they answer in: that is where the eye already is
