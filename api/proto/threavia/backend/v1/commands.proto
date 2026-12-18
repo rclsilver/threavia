@@ -24,6 +24,9 @@ message Welcome {
   bool human_review = 6;
   // Allows MonitorReport and session-owned monitors outside Jobs.
   bool persistent_monitors = 7;
+  // The Core answers ScratchInventory. Absent/false means the backend neither
+  // reports nor deletes any scratch directory.
+  bool scratch_retention = 8;
 }
 
 // SNAPSHOT captures the working tree and protects the objects using ref_id.

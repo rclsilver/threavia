@@ -344,6 +344,11 @@ func (c *Client) dispatch(ctx context.Context, msg *backendv1.CoreToBackend) {
 			manager.OnMonitorControl(ctx, body.MonitorControl)
 		}
 		return
+	case *backendv1.CoreToBackend_ScratchVerdict:
+		if manager, ok := c.handler.(ScratchManager); ok {
+			go manager.OnScratchVerdict(ctx, body.ScratchVerdict)
+		}
+		return
 	case *backendv1.CoreToBackend_McpRequest:
 		go func() {
 			answer := &backendv1.McpResponse{Error: &backendv1.Error{Code: "UNSUPPORTED", Message: "Update this backend to manage external MCP servers."}}
@@ -495,6 +500,12 @@ func (c *Client) SendMonitorInventory(ctx context.Context, ids []string, connect
 // SendMonitor reports a durable watch snapshot; the supervisor retains it until acknowledged.
 func (c *Client) SendMonitor(ctx context.Context, snapshot *structpb.Struct) error {
 	return c.enqueue(ctx, &backendv1.BackendToCore{Message: &backendv1.BackendToCore_MonitorReport{MonitorReport: &backendv1.MonitorReport{Snapshot: snapshot}}})
+}
+
+// SendScratchInventory names the Runs this backend keeps a scratch directory
+// for, so that Core answers which of them may be deleted.
+func (c *Client) SendScratchInventory(ctx context.Context, runIDs []string) error {
+	return c.enqueue(ctx, &backendv1.BackendToCore{Message: &backendv1.BackendToCore_ScratchInventory{ScratchInventory: &backendv1.ScratchInventory{RunIds: runIDs}}})
 }
 
 // SendQuotas reports quota state independently from operational readiness.

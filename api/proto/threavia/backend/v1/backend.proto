@@ -113,6 +113,7 @@ message BackendToCore {
     McpResponse mcp_response = 15;
     MonitorReport monitor_report = 16;
     WorkspaceFiles workspace_files = 17;
+    ScratchInventory scratch_inventory = 18;
   }
 }
 
@@ -139,6 +140,7 @@ message CoreToBackend {
     McpRequest mcp_request = 17;
     MonitorControl monitor_control = 18;
     WorkspaceFilesRequest workspace_files_request = 19;
+    ScratchVerdict scratch_verdict = 20;
   }
 }
 
@@ -157,6 +159,21 @@ message MonitorControl {
   string run_id = 2;
   uint64 ack_sequence = 3;
   bool stop = 4;
+}
+
+// The Runs this backend keeps a scratch directory for. Sent only when
+// Welcome.scratch_retention is set; Core answers with a ScratchVerdict.
+message ScratchInventory {
+  repeated string run_ids = 1;
+}
+
+// The Runs whose scratch directory the backend may delete: Runs of this backend
+// whose deletion Core recorded, or Runs of this backend in a session archived
+// long enough with no unfinished Job. Neither kind is named while a directory
+// bound on this backend lies inside the Run's scratch. Nothing is deleted
+// without one.
+message ScratchVerdict {
+  repeated string delete_run_ids = 1;
 }
 
 message McpResponse {

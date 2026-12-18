@@ -342,3 +342,140 @@ func TestUnsupportedCommandIsRejected(t *testing.T) {
 		t.Errorf("error code = %q, want %q", result.GetError().GetCode(), "UNSUPPORTED")
 	}
 }
+
+// scratchHandler hands every verdict it receives to the test.
+type scratchHandler struct {
+	client.BaseHandler
+	verdicts chan *backendv1.ScratchVerdict
+}
+
+func (h *scratchHandler) OnScratchVerdict(_ context.Context, verdict *backendv1.ScratchVerdict) {
+	h.verdicts <- verdict
+}
+
+// TestScratchVerdictReachesTheHandler pins that Core's verdict reaches the
+// backend: without it, no scratch directory is ever deleted.
+func TestScratchVerdictReachesTheHandler(t *testing.T) {
+	t.Parallel()
+
+	core, dialer := startFakeCore(t)
+	handler := &scratchHandler{verdicts: make(chan *backendv1.ScratchVerdict, 1)}
+	sdk, err := client.New(testConfig(dialer), handler, state.NewMemoryStore(), discardLogger())
+	if err != nil {
+		t.Fatalf("building the client: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = sdk.Run(ctx) }()
+
+	core.await(t, "hello", func(m *backendv1.BackendToCore) bool { return m.GetHello() != nil })
+
+	core.commands <- &backendv1.CoreToBackend{
+		Message: &backendv1.CoreToBackend_ScratchVerdict{
+			ScratchVerdict: &backendv1.ScratchVerdict{DeleteRunIds: []string{"run-1"}},
+		},
+	}
+
+	select {
+	case verdict := <-handler.verdicts:
+		if got := verdict.GetDeleteRunIds(); len(got) != 1 || got[0] != "run-1" {
+			t.Errorf("delete run ids = %v, want [run-1]", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the handler never received the verdict")
+	}
+}
+
+// TestScratchInventoryIsSent pins that the backend can tell Core which Runs it
+// keeps a scratch directory for, since Core only answers about those.
+func TestScratchInventoryIsSent(t *testing.T) {
+	t.Parallel()
+
+	core, dialer := startFakeCore(t)
+	handler := &recordingHandler{connected: make(chan *backendv1.Welcome, 1)}
+	sdk, err := client.New(testConfig(dialer), handler, state.NewMemoryStore(), discardLogger())
+	if err != nil {
+		t.Fatalf("building the client: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = sdk.Run(ctx) }()
+
+	core.await(t, "hello", func(m *backendv1.BackendToCore) bool { return m.GetHello() != nil })
+	// The stream only accepts messages once the Welcome is in.
+	select {
+	case <-handler.connected:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for the handler to be notified")
+	}
+
+	if err := sdk.SendScratchInventory(ctx, []string{"run-1", "run-2"}); err != nil {
+		t.Fatalf("sending the scratch inventory: %v", err)
+	}
+
+	inventory := core.await(t, "scratch inventory", func(m *backendv1.BackendToCore) bool {
+		return m.GetScratchInventory() != nil
+	}).GetScratchInventory()
+	if got := inventory.GetRunIds(); len(got) != 2 || got[0] != "run-1" || got[1] != "run-2" {
+		t.Errorf("run ids = %v, want [run-1 run-2]", got)
+	}
+}
+
+// blockingScratchHandler holds a verdict until the test releases it, like a
+// large deletion would.
+type blockingScratchHandler struct {
+	client.BaseHandler
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (h *blockingScratchHandler) OnScratchVerdict(context.Context, *backendv1.ScratchVerdict) {
+	close(h.entered)
+	<-h.release
+}
+
+// TestSlowScratchVerdictDoesNotHoldTheStream pins that a deletion in progress
+// never delays the commands Core sends meanwhile.
+func TestSlowScratchVerdictDoesNotHoldTheStream(t *testing.T) {
+	t.Parallel()
+
+	core, dialer := startFakeCore(t)
+	handler := &blockingScratchHandler{entered: make(chan struct{}), release: make(chan struct{})}
+	defer close(handler.release)
+	sdk, err := client.New(testConfig(dialer), handler, state.NewMemoryStore(), discardLogger())
+	if err != nil {
+		t.Fatalf("building the client: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = sdk.Run(ctx) }()
+
+	core.await(t, "hello", func(m *backendv1.BackendToCore) bool { return m.GetHello() != nil })
+
+	core.commands <- &backendv1.CoreToBackend{
+		Message: &backendv1.CoreToBackend_ScratchVerdict{
+			ScratchVerdict: &backendv1.ScratchVerdict{DeleteRunIds: []string{"run-1"}},
+		},
+	}
+	select {
+	case <-handler.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the handler never received the verdict")
+	}
+
+	core.commands <- &backendv1.CoreToBackend{
+		CommandId: "cmd-1",
+		Message: &backendv1.CoreToBackend_StartJob{
+			StartJob: &backendv1.StartJob{RunId: "run-2", JobId: "job-1", Prompt: "continue"},
+		},
+	}
+	result := core.await(t, "command result", func(m *backendv1.BackendToCore) bool {
+		return m.GetCommandResult().GetCommandId() == "cmd-1"
+	}).GetCommandResult()
+	if result.GetError().GetCode() != "UNSUPPORTED" {
+		t.Errorf("error code = %q, want %q", result.GetError().GetCode(), "UNSUPPORTED")
+	}
+}

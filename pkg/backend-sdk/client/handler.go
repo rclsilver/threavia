@@ -64,6 +64,17 @@ type MonitorManager interface {
 	OnMonitorControl(context.Context, *backendv1.MonitorControl)
 }
 
+// ScratchManager is implemented by a Handler that deletes the scratch
+// directories Core names in a ScratchVerdict. Optional: without it, a verdict
+// is ignored and nothing is deleted.
+//
+// Called on a goroutine of its own: deleting a large tree must not hold the
+// control stream. Each verdict gets its own goroutine, so calls may overlap:
+// the implementation serialises its deletions.
+type ScratchManager interface {
+	OnScratchVerdict(context.Context, *backendv1.ScratchVerdict)
+}
+
 type MCPManager interface {
 	OnMCPRequest(context.Context, *backendv1.McpRequest) *backendv1.McpResponse
 }

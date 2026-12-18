@@ -653,6 +653,7 @@ type BackendToCore struct {
 	//	*BackendToCore_McpResponse
 	//	*BackendToCore_MonitorReport
 	//	*BackendToCore_WorkspaceFiles
+	//	*BackendToCore_ScratchInventory
 	Message       isBackendToCore_Message `protobuf_oneof:"message"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -848,6 +849,15 @@ func (x *BackendToCore) GetWorkspaceFiles() *WorkspaceFiles {
 	return nil
 }
 
+func (x *BackendToCore) GetScratchInventory() *ScratchInventory {
+	if x != nil {
+		if x, ok := x.Message.(*BackendToCore_ScratchInventory); ok {
+			return x.ScratchInventory
+		}
+	}
+	return nil
+}
+
 type isBackendToCore_Message interface {
 	isBackendToCore_Message()
 }
@@ -920,6 +930,10 @@ type BackendToCore_WorkspaceFiles struct {
 	WorkspaceFiles *WorkspaceFiles `protobuf:"bytes,17,opt,name=workspace_files,json=workspaceFiles,proto3,oneof"`
 }
 
+type BackendToCore_ScratchInventory struct {
+	ScratchInventory *ScratchInventory `protobuf:"bytes,18,opt,name=scratch_inventory,json=scratchInventory,proto3,oneof"`
+}
+
 func (*BackendToCore_Hello) isBackendToCore_Message() {}
 
 func (*BackendToCore_Heartbeat) isBackendToCore_Message() {}
@@ -954,6 +968,8 @@ func (*BackendToCore_MonitorReport) isBackendToCore_Message() {}
 
 func (*BackendToCore_WorkspaceFiles) isBackendToCore_Message() {}
 
+func (*BackendToCore_ScratchInventory) isBackendToCore_Message() {}
+
 type CoreToBackend struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Correlation id for CommandResult. Empty for non-command messages.
@@ -978,6 +994,7 @@ type CoreToBackend struct {
 	//	*CoreToBackend_McpRequest
 	//	*CoreToBackend_MonitorControl
 	//	*CoreToBackend_WorkspaceFilesRequest
+	//	*CoreToBackend_ScratchVerdict
 	Message       isCoreToBackend_Message `protobuf_oneof:"message"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1189,6 +1206,15 @@ func (x *CoreToBackend) GetWorkspaceFilesRequest() *WorkspaceFilesRequest {
 	return nil
 }
 
+func (x *CoreToBackend) GetScratchVerdict() *ScratchVerdict {
+	if x != nil {
+		if x, ok := x.Message.(*CoreToBackend_ScratchVerdict); ok {
+			return x.ScratchVerdict
+		}
+	}
+	return nil
+}
+
 type isCoreToBackend_Message interface {
 	isCoreToBackend_Message()
 }
@@ -1265,6 +1291,10 @@ type CoreToBackend_WorkspaceFilesRequest struct {
 	WorkspaceFilesRequest *WorkspaceFilesRequest `protobuf:"bytes,19,opt,name=workspace_files_request,json=workspaceFilesRequest,proto3,oneof"`
 }
 
+type CoreToBackend_ScratchVerdict struct {
+	ScratchVerdict *ScratchVerdict `protobuf:"bytes,20,opt,name=scratch_verdict,json=scratchVerdict,proto3,oneof"`
+}
+
 func (*CoreToBackend_Welcome) isCoreToBackend_Message() {}
 
 func (*CoreToBackend_StartJob) isCoreToBackend_Message() {}
@@ -1300,6 +1330,8 @@ func (*CoreToBackend_McpRequest) isCoreToBackend_Message() {}
 func (*CoreToBackend_MonitorControl) isCoreToBackend_Message() {}
 
 func (*CoreToBackend_WorkspaceFilesRequest) isCoreToBackend_Message() {}
+
+func (*CoreToBackend_ScratchVerdict) isCoreToBackend_Message() {}
 
 // Replayed session watch observation, independent of a provider Job's lifetime.
 type MonitorReport struct {
@@ -1440,6 +1472,101 @@ func (x *MonitorControl) GetStop() bool {
 	return false
 }
 
+// The Runs this backend keeps a scratch directory for. Sent only when
+// Welcome.scratch_retention is set; Core answers with a ScratchVerdict.
+type ScratchInventory struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunIds        []string               `protobuf:"bytes,1,rep,name=run_ids,json=runIds,proto3" json:"run_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScratchInventory) Reset() {
+	*x = ScratchInventory{}
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScratchInventory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScratchInventory) ProtoMessage() {}
+
+func (x *ScratchInventory) ProtoReflect() protoreflect.Message {
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScratchInventory.ProtoReflect.Descriptor instead.
+func (*ScratchInventory) Descriptor() ([]byte, []int) {
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ScratchInventory) GetRunIds() []string {
+	if x != nil {
+		return x.RunIds
+	}
+	return nil
+}
+
+// The Runs whose scratch directory the backend may delete: Runs of this backend
+// whose deletion Core recorded, or Runs of this backend in a session archived
+// long enough with no unfinished Job. Neither kind is named while a directory
+// bound on this backend lies inside the Run's scratch. Nothing is deleted
+// without one.
+type ScratchVerdict struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DeleteRunIds  []string               `protobuf:"bytes,1,rep,name=delete_run_ids,json=deleteRunIds,proto3" json:"delete_run_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScratchVerdict) Reset() {
+	*x = ScratchVerdict{}
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScratchVerdict) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScratchVerdict) ProtoMessage() {}
+
+func (x *ScratchVerdict) ProtoReflect() protoreflect.Message {
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScratchVerdict.ProtoReflect.Descriptor instead.
+func (*ScratchVerdict) Descriptor() ([]byte, []int) {
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ScratchVerdict) GetDeleteRunIds() []string {
+	if x != nil {
+		return x.DeleteRunIds
+	}
+	return nil
+}
+
 type McpResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -1451,7 +1578,7 @@ type McpResponse struct {
 
 func (x *McpResponse) Reset() {
 	*x = McpResponse{}
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[13]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1463,7 +1590,7 @@ func (x *McpResponse) String() string {
 func (*McpResponse) ProtoMessage() {}
 
 func (x *McpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[13]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1476,7 +1603,7 @@ func (x *McpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpResponse.ProtoReflect.Descriptor instead.
 func (*McpResponse) Descriptor() ([]byte, []int) {
-	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{13}
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *McpResponse) GetRequestId() string {
@@ -1513,7 +1640,7 @@ type ReviewWorkspace struct {
 
 func (x *ReviewWorkspace) Reset() {
 	*x = ReviewWorkspace{}
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[14]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1525,7 +1652,7 @@ func (x *ReviewWorkspace) String() string {
 func (*ReviewWorkspace) ProtoMessage() {}
 
 func (x *ReviewWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[14]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1538,7 +1665,7 @@ func (x *ReviewWorkspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewWorkspace.ProtoReflect.Descriptor instead.
 func (*ReviewWorkspace) Descriptor() ([]byte, []int) {
-	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{14}
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ReviewWorkspace) GetRequestId() string {
@@ -1577,7 +1704,7 @@ type LocalSkill struct {
 
 func (x *LocalSkill) Reset() {
 	*x = LocalSkill{}
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[15]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1589,7 +1716,7 @@ func (x *LocalSkill) String() string {
 func (*LocalSkill) ProtoMessage() {}
 
 func (x *LocalSkill) ProtoReflect() protoreflect.Message {
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[15]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1602,7 +1729,7 @@ func (x *LocalSkill) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalSkill.ProtoReflect.Descriptor instead.
 func (*LocalSkill) Descriptor() ([]byte, []int) {
-	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{15}
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *LocalSkill) GetName() string {
@@ -1635,7 +1762,7 @@ type SkillInventory struct {
 
 func (x *SkillInventory) Reset() {
 	*x = SkillInventory{}
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[16]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1647,7 +1774,7 @@ func (x *SkillInventory) String() string {
 func (*SkillInventory) ProtoMessage() {}
 
 func (x *SkillInventory) ProtoReflect() protoreflect.Message {
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[16]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1660,7 +1787,7 @@ func (x *SkillInventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkillInventory.ProtoReflect.Descriptor instead.
 func (*SkillInventory) Descriptor() ([]byte, []int) {
-	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{16}
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SkillInventory) GetLocal() []*LocalSkill {
@@ -1684,7 +1811,7 @@ type SkillFetchRequest struct {
 
 func (x *SkillFetchRequest) Reset() {
 	*x = SkillFetchRequest{}
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[17]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1696,7 +1823,7 @@ func (x *SkillFetchRequest) String() string {
 func (*SkillFetchRequest) ProtoMessage() {}
 
 func (x *SkillFetchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[17]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1709,7 +1836,7 @@ func (x *SkillFetchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkillFetchRequest.ProtoReflect.Descriptor instead.
 func (*SkillFetchRequest) Descriptor() ([]byte, []int) {
-	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{17}
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SkillFetchRequest) GetRequestId() string {
@@ -1753,7 +1880,7 @@ type WorkspaceDiff struct {
 
 func (x *WorkspaceDiff) Reset() {
 	*x = WorkspaceDiff{}
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[18]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1765,7 +1892,7 @@ func (x *WorkspaceDiff) String() string {
 func (*WorkspaceDiff) ProtoMessage() {}
 
 func (x *WorkspaceDiff) ProtoReflect() protoreflect.Message {
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[18]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1778,7 +1905,7 @@ func (x *WorkspaceDiff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceDiff.ProtoReflect.Descriptor instead.
 func (*WorkspaceDiff) Descriptor() ([]byte, []int) {
-	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{18}
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *WorkspaceDiff) GetRequestId() string {
@@ -1852,7 +1979,7 @@ type RepositoryStatus struct {
 
 func (x *RepositoryStatus) Reset() {
 	*x = RepositoryStatus{}
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[19]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1864,7 +1991,7 @@ func (x *RepositoryStatus) String() string {
 func (*RepositoryStatus) ProtoMessage() {}
 
 func (x *RepositoryStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[19]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1877,7 +2004,7 @@ func (x *RepositoryStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositoryStatus.ProtoReflect.Descriptor instead.
 func (*RepositoryStatus) Descriptor() ([]byte, []int) {
-	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{19}
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RepositoryStatus) GetRequestId() string {
@@ -2011,7 +2138,7 @@ type WorkspaceFiles struct {
 
 func (x *WorkspaceFiles) Reset() {
 	*x = WorkspaceFiles{}
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[20]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2023,7 +2150,7 @@ func (x *WorkspaceFiles) String() string {
 func (*WorkspaceFiles) ProtoMessage() {}
 
 func (x *WorkspaceFiles) ProtoReflect() protoreflect.Message {
-	mi := &file_threavia_backend_v1_backend_proto_msgTypes[20]
+	mi := &file_threavia_backend_v1_backend_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2036,7 +2163,7 @@ func (x *WorkspaceFiles) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceFiles.ProtoReflect.Descriptor instead.
 func (*WorkspaceFiles) Descriptor() ([]byte, []int) {
-	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{20}
+	return file_threavia_backend_v1_backend_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *WorkspaceFiles) GetRequestId() string {
@@ -2124,8 +2251,7 @@ const file_threavia_backend_v1_backend_proto_rawDesc = "" +
 	"\x06job_id\x18\x03 \x01(\tR\x05jobId\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12-\n" +
 	"\x05input\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x05input\x12\x12\n" +
-	"\x04file\x18\x06 \x01(\fR\x04file\"\xac\n" +
-	"\n" +
+	"\x04file\x18\x06 \x01(\fR\x04file\"\x82\v\n" +
 	"\rBackendToCore\x122\n" +
 	"\x05hello\x18\x01 \x01(\v2\x1a.threavia.backend.v1.HelloH\x00R\x05hello\x12>\n" +
 	"\theartbeat\x18\x02 \x01(\v2\x1e.threavia.backend.v1.HeartbeatH\x00R\theartbeat\x12H\n" +
@@ -2144,8 +2270,9 @@ const file_threavia_backend_v1_backend_proto_rawDesc = "" +
 	"\x10review_workspace\x18\x0e \x01(\v2$.threavia.backend.v1.ReviewWorkspaceH\x00R\x0freviewWorkspace\x12E\n" +
 	"\fmcp_response\x18\x0f \x01(\v2 .threavia.backend.v1.McpResponseH\x00R\vmcpResponse\x12K\n" +
 	"\x0emonitor_report\x18\x10 \x01(\v2\".threavia.backend.v1.MonitorReportH\x00R\rmonitorReport\x12N\n" +
-	"\x0fworkspace_files\x18\x11 \x01(\v2#.threavia.backend.v1.WorkspaceFilesH\x00R\x0eworkspaceFilesB\t\n" +
-	"\amessage\"\x8b\f\n" +
+	"\x0fworkspace_files\x18\x11 \x01(\v2#.threavia.backend.v1.WorkspaceFilesH\x00R\x0eworkspaceFiles\x12T\n" +
+	"\x11scratch_inventory\x18\x12 \x01(\v2%.threavia.backend.v1.ScratchInventoryH\x00R\x10scratchInventoryB\t\n" +
+	"\amessage\"\xdb\f\n" +
 	"\rCoreToBackend\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x128\n" +
@@ -2169,7 +2296,8 @@ const file_threavia_backend_v1_backend_proto_rawDesc = "" +
 	"\vmcp_request\x18\x11 \x01(\v2\x1f.threavia.backend.v1.McpRequestH\x00R\n" +
 	"mcpRequest\x12N\n" +
 	"\x0fmonitor_control\x18\x12 \x01(\v2#.threavia.backend.v1.MonitorControlH\x00R\x0emonitorControl\x12d\n" +
-	"\x17workspace_files_request\x18\x13 \x01(\v2*.threavia.backend.v1.WorkspaceFilesRequestH\x00R\x15workspaceFilesRequestB\t\n" +
+	"\x17workspace_files_request\x18\x13 \x01(\v2*.threavia.backend.v1.WorkspaceFilesRequestH\x00R\x15workspaceFilesRequest\x12N\n" +
+	"\x0fscratch_verdict\x18\x14 \x01(\v2#.threavia.backend.v1.ScratchVerdictH\x00R\x0escratchVerdictB\t\n" +
 	"\amessage\"\xd3\x01\n" +
 	"\rMonitorReport\x123\n" +
 	"\bsnapshot\x18\x01 \x01(\v2\x17.google.protobuf.StructR\bsnapshot\x12-\n" +
@@ -2182,7 +2310,11 @@ const file_threavia_backend_v1_backend_proto_rawDesc = "" +
 	"monitor_id\x18\x01 \x01(\tR\tmonitorId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12!\n" +
 	"\fack_sequence\x18\x03 \x01(\x04R\vackSequence\x12\x12\n" +
-	"\x04stop\x18\x04 \x01(\bR\x04stop\"\x8f\x01\n" +
+	"\x04stop\x18\x04 \x01(\bR\x04stop\"+\n" +
+	"\x10ScratchInventory\x12\x17\n" +
+	"\arun_ids\x18\x01 \x03(\tR\x06runIds\"6\n" +
+	"\x0eScratchVerdict\x12$\n" +
+	"\x0edelete_run_ids\x18\x01 \x03(\tR\fdeleteRunIds\"\x8f\x01\n" +
 	"\vMcpResponse\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12/\n" +
@@ -2257,7 +2389,7 @@ func file_threavia_backend_v1_backend_proto_rawDescGZIP() []byte {
 	return file_threavia_backend_v1_backend_proto_rawDescData
 }
 
-var file_threavia_backend_v1_backend_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_threavia_backend_v1_backend_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_threavia_backend_v1_backend_proto_goTypes = []any{
 	(*Hello)(nil),                   // 0: threavia.backend.v1.Hello
 	(*Heartbeat)(nil),               // 1: threavia.backend.v1.Heartbeat
@@ -2272,124 +2404,128 @@ var file_threavia_backend_v1_backend_proto_goTypes = []any{
 	(*CoreToBackend)(nil),           // 10: threavia.backend.v1.CoreToBackend
 	(*MonitorReport)(nil),           // 11: threavia.backend.v1.MonitorReport
 	(*MonitorControl)(nil),          // 12: threavia.backend.v1.MonitorControl
-	(*McpResponse)(nil),             // 13: threavia.backend.v1.McpResponse
-	(*ReviewWorkspace)(nil),         // 14: threavia.backend.v1.ReviewWorkspace
-	(*LocalSkill)(nil),              // 15: threavia.backend.v1.LocalSkill
-	(*SkillInventory)(nil),          // 16: threavia.backend.v1.SkillInventory
-	(*SkillFetchRequest)(nil),       // 17: threavia.backend.v1.SkillFetchRequest
-	(*WorkspaceDiff)(nil),           // 18: threavia.backend.v1.WorkspaceDiff
-	(*RepositoryStatus)(nil),        // 19: threavia.backend.v1.RepositoryStatus
-	(*WorkspaceFiles)(nil),          // 20: threavia.backend.v1.WorkspaceFiles
-	(*ProtocolInfo)(nil),            // 21: threavia.backend.v1.ProtocolInfo
-	(*SdkInfo)(nil),                 // 22: threavia.backend.v1.SdkInfo
-	(*BackendInfo)(nil),             // 23: threavia.backend.v1.BackendInfo
-	(Capability)(0),                 // 24: threavia.backend.v1.Capability
-	(*FeatureFlags)(nil),            // 25: threavia.backend.v1.FeatureFlags
-	(*Capacity)(nil),                // 26: threavia.backend.v1.Capacity
-	(*ModelCatalog)(nil),            // 27: threavia.backend.v1.ModelCatalog
-	(*timestamppb.Timestamp)(nil),   // 28: google.protobuf.Timestamp
-	(BackendOperationalStatus)(0),   // 29: threavia.backend.v1.BackendOperationalStatus
-	(*Condition)(nil),               // 30: threavia.backend.v1.Condition
-	(ProviderAuthState)(0),          // 31: threavia.backend.v1.ProviderAuthState
-	(*structpb.Struct)(nil),         // 32: google.protobuf.Struct
-	(JobStatus)(0),                  // 33: threavia.backend.v1.JobStatus
-	(ResumeStatus)(0),               // 34: threavia.backend.v1.ResumeStatus
-	(*Error)(nil),                   // 35: threavia.backend.v1.Error
-	(*JobEvent)(nil),                // 36: threavia.backend.v1.JobEvent
-	(*EphemeralJobEvent)(nil),       // 37: threavia.backend.v1.EphemeralJobEvent
-	(*Welcome)(nil),                 // 38: threavia.backend.v1.Welcome
-	(*StartJob)(nil),                // 39: threavia.backend.v1.StartJob
-	(*CancelJob)(nil),               // 40: threavia.backend.v1.CancelJob
-	(*ValidationResolution)(nil),    // 41: threavia.backend.v1.ValidationResolution
-	(*UserInputResolution)(nil),     // 42: threavia.backend.v1.UserInputResolution
-	(*JobInputNow)(nil),             // 43: threavia.backend.v1.JobInputNow
-	(*JobInputNext)(nil),            // 44: threavia.backend.v1.JobInputNext
-	(*ReconcileInstruction)(nil),    // 45: threavia.backend.v1.ReconcileInstruction
-	(*EventAck)(nil),                // 46: threavia.backend.v1.EventAck
-	(*CoreToolResponse)(nil),        // 47: threavia.backend.v1.CoreToolResponse
-	(*SkillBundle)(nil),             // 48: threavia.backend.v1.SkillBundle
-	(*UpdateJobPolicy)(nil),         // 49: threavia.backend.v1.UpdateJobPolicy
-	(*WorkspaceDiffRequest)(nil),    // 50: threavia.backend.v1.WorkspaceDiffRequest
-	(*RepositoryStatusRequest)(nil), // 51: threavia.backend.v1.RepositoryStatusRequest
-	(*ReviewWorkspaceRequest)(nil),  // 52: threavia.backend.v1.ReviewWorkspaceRequest
-	(*McpRequest)(nil),              // 53: threavia.backend.v1.McpRequest
-	(*WorkspaceFilesRequest)(nil),   // 54: threavia.backend.v1.WorkspaceFilesRequest
+	(*ScratchInventory)(nil),        // 13: threavia.backend.v1.ScratchInventory
+	(*ScratchVerdict)(nil),          // 14: threavia.backend.v1.ScratchVerdict
+	(*McpResponse)(nil),             // 15: threavia.backend.v1.McpResponse
+	(*ReviewWorkspace)(nil),         // 16: threavia.backend.v1.ReviewWorkspace
+	(*LocalSkill)(nil),              // 17: threavia.backend.v1.LocalSkill
+	(*SkillInventory)(nil),          // 18: threavia.backend.v1.SkillInventory
+	(*SkillFetchRequest)(nil),       // 19: threavia.backend.v1.SkillFetchRequest
+	(*WorkspaceDiff)(nil),           // 20: threavia.backend.v1.WorkspaceDiff
+	(*RepositoryStatus)(nil),        // 21: threavia.backend.v1.RepositoryStatus
+	(*WorkspaceFiles)(nil),          // 22: threavia.backend.v1.WorkspaceFiles
+	(*ProtocolInfo)(nil),            // 23: threavia.backend.v1.ProtocolInfo
+	(*SdkInfo)(nil),                 // 24: threavia.backend.v1.SdkInfo
+	(*BackendInfo)(nil),             // 25: threavia.backend.v1.BackendInfo
+	(Capability)(0),                 // 26: threavia.backend.v1.Capability
+	(*FeatureFlags)(nil),            // 27: threavia.backend.v1.FeatureFlags
+	(*Capacity)(nil),                // 28: threavia.backend.v1.Capacity
+	(*ModelCatalog)(nil),            // 29: threavia.backend.v1.ModelCatalog
+	(*timestamppb.Timestamp)(nil),   // 30: google.protobuf.Timestamp
+	(BackendOperationalStatus)(0),   // 31: threavia.backend.v1.BackendOperationalStatus
+	(*Condition)(nil),               // 32: threavia.backend.v1.Condition
+	(ProviderAuthState)(0),          // 33: threavia.backend.v1.ProviderAuthState
+	(*structpb.Struct)(nil),         // 34: google.protobuf.Struct
+	(JobStatus)(0),                  // 35: threavia.backend.v1.JobStatus
+	(ResumeStatus)(0),               // 36: threavia.backend.v1.ResumeStatus
+	(*Error)(nil),                   // 37: threavia.backend.v1.Error
+	(*JobEvent)(nil),                // 38: threavia.backend.v1.JobEvent
+	(*EphemeralJobEvent)(nil),       // 39: threavia.backend.v1.EphemeralJobEvent
+	(*Welcome)(nil),                 // 40: threavia.backend.v1.Welcome
+	(*StartJob)(nil),                // 41: threavia.backend.v1.StartJob
+	(*CancelJob)(nil),               // 42: threavia.backend.v1.CancelJob
+	(*ValidationResolution)(nil),    // 43: threavia.backend.v1.ValidationResolution
+	(*UserInputResolution)(nil),     // 44: threavia.backend.v1.UserInputResolution
+	(*JobInputNow)(nil),             // 45: threavia.backend.v1.JobInputNow
+	(*JobInputNext)(nil),            // 46: threavia.backend.v1.JobInputNext
+	(*ReconcileInstruction)(nil),    // 47: threavia.backend.v1.ReconcileInstruction
+	(*EventAck)(nil),                // 48: threavia.backend.v1.EventAck
+	(*CoreToolResponse)(nil),        // 49: threavia.backend.v1.CoreToolResponse
+	(*SkillBundle)(nil),             // 50: threavia.backend.v1.SkillBundle
+	(*UpdateJobPolicy)(nil),         // 51: threavia.backend.v1.UpdateJobPolicy
+	(*WorkspaceDiffRequest)(nil),    // 52: threavia.backend.v1.WorkspaceDiffRequest
+	(*RepositoryStatusRequest)(nil), // 53: threavia.backend.v1.RepositoryStatusRequest
+	(*ReviewWorkspaceRequest)(nil),  // 54: threavia.backend.v1.ReviewWorkspaceRequest
+	(*McpRequest)(nil),              // 55: threavia.backend.v1.McpRequest
+	(*WorkspaceFilesRequest)(nil),   // 56: threavia.backend.v1.WorkspaceFilesRequest
 }
 var file_threavia_backend_v1_backend_proto_depIdxs = []int32{
-	21, // 0: threavia.backend.v1.Hello.protocol:type_name -> threavia.backend.v1.ProtocolInfo
-	22, // 1: threavia.backend.v1.Hello.sdk:type_name -> threavia.backend.v1.SdkInfo
-	23, // 2: threavia.backend.v1.Hello.backend:type_name -> threavia.backend.v1.BackendInfo
-	24, // 3: threavia.backend.v1.Hello.capabilities:type_name -> threavia.backend.v1.Capability
-	25, // 4: threavia.backend.v1.Hello.features:type_name -> threavia.backend.v1.FeatureFlags
-	26, // 5: threavia.backend.v1.Hello.capacity:type_name -> threavia.backend.v1.Capacity
-	27, // 6: threavia.backend.v1.Hello.model_catalog:type_name -> threavia.backend.v1.ModelCatalog
-	28, // 7: threavia.backend.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
-	26, // 8: threavia.backend.v1.Heartbeat.capacity:type_name -> threavia.backend.v1.Capacity
-	29, // 9: threavia.backend.v1.StatusUpdate.status:type_name -> threavia.backend.v1.BackendOperationalStatus
-	30, // 10: threavia.backend.v1.StatusUpdate.conditions:type_name -> threavia.backend.v1.Condition
-	26, // 11: threavia.backend.v1.StatusUpdate.capacity:type_name -> threavia.backend.v1.Capacity
-	31, // 12: threavia.backend.v1.StatusUpdate.provider_auth_state:type_name -> threavia.backend.v1.ProviderAuthState
-	27, // 13: threavia.backend.v1.StatusUpdate.model_catalog:type_name -> threavia.backend.v1.ModelCatalog
-	32, // 14: threavia.backend.v1.QuotaReport.snapshot:type_name -> google.protobuf.Struct
-	33, // 15: threavia.backend.v1.JobState.status:type_name -> threavia.backend.v1.JobStatus
-	34, // 16: threavia.backend.v1.RunState.resume_status:type_name -> threavia.backend.v1.ResumeStatus
+	23, // 0: threavia.backend.v1.Hello.protocol:type_name -> threavia.backend.v1.ProtocolInfo
+	24, // 1: threavia.backend.v1.Hello.sdk:type_name -> threavia.backend.v1.SdkInfo
+	25, // 2: threavia.backend.v1.Hello.backend:type_name -> threavia.backend.v1.BackendInfo
+	26, // 3: threavia.backend.v1.Hello.capabilities:type_name -> threavia.backend.v1.Capability
+	27, // 4: threavia.backend.v1.Hello.features:type_name -> threavia.backend.v1.FeatureFlags
+	28, // 5: threavia.backend.v1.Hello.capacity:type_name -> threavia.backend.v1.Capacity
+	29, // 6: threavia.backend.v1.Hello.model_catalog:type_name -> threavia.backend.v1.ModelCatalog
+	30, // 7: threavia.backend.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
+	28, // 8: threavia.backend.v1.Heartbeat.capacity:type_name -> threavia.backend.v1.Capacity
+	31, // 9: threavia.backend.v1.StatusUpdate.status:type_name -> threavia.backend.v1.BackendOperationalStatus
+	32, // 10: threavia.backend.v1.StatusUpdate.conditions:type_name -> threavia.backend.v1.Condition
+	28, // 11: threavia.backend.v1.StatusUpdate.capacity:type_name -> threavia.backend.v1.Capacity
+	33, // 12: threavia.backend.v1.StatusUpdate.provider_auth_state:type_name -> threavia.backend.v1.ProviderAuthState
+	29, // 13: threavia.backend.v1.StatusUpdate.model_catalog:type_name -> threavia.backend.v1.ModelCatalog
+	34, // 14: threavia.backend.v1.QuotaReport.snapshot:type_name -> google.protobuf.Struct
+	35, // 15: threavia.backend.v1.JobState.status:type_name -> threavia.backend.v1.JobStatus
+	36, // 16: threavia.backend.v1.RunState.resume_status:type_name -> threavia.backend.v1.ResumeStatus
 	4,  // 17: threavia.backend.v1.RunState.jobs:type_name -> threavia.backend.v1.JobState
 	5,  // 18: threavia.backend.v1.ReconcileState.runs:type_name -> threavia.backend.v1.RunState
-	35, // 19: threavia.backend.v1.CommandResult.error:type_name -> threavia.backend.v1.Error
-	32, // 20: threavia.backend.v1.CoreToolRequest.input:type_name -> google.protobuf.Struct
+	37, // 19: threavia.backend.v1.CommandResult.error:type_name -> threavia.backend.v1.Error
+	34, // 20: threavia.backend.v1.CoreToolRequest.input:type_name -> google.protobuf.Struct
 	0,  // 21: threavia.backend.v1.BackendToCore.hello:type_name -> threavia.backend.v1.Hello
 	1,  // 22: threavia.backend.v1.BackendToCore.heartbeat:type_name -> threavia.backend.v1.Heartbeat
 	2,  // 23: threavia.backend.v1.BackendToCore.status_update:type_name -> threavia.backend.v1.StatusUpdate
 	6,  // 24: threavia.backend.v1.BackendToCore.reconcile_state:type_name -> threavia.backend.v1.ReconcileState
-	36, // 25: threavia.backend.v1.BackendToCore.job_event:type_name -> threavia.backend.v1.JobEvent
-	37, // 26: threavia.backend.v1.BackendToCore.ephemeral_job_event:type_name -> threavia.backend.v1.EphemeralJobEvent
+	38, // 25: threavia.backend.v1.BackendToCore.job_event:type_name -> threavia.backend.v1.JobEvent
+	39, // 26: threavia.backend.v1.BackendToCore.ephemeral_job_event:type_name -> threavia.backend.v1.EphemeralJobEvent
 	7,  // 27: threavia.backend.v1.BackendToCore.command_result:type_name -> threavia.backend.v1.CommandResult
 	8,  // 28: threavia.backend.v1.BackendToCore.core_tool_request:type_name -> threavia.backend.v1.CoreToolRequest
-	16, // 29: threavia.backend.v1.BackendToCore.skill_inventory:type_name -> threavia.backend.v1.SkillInventory
-	17, // 30: threavia.backend.v1.BackendToCore.skill_fetch_request:type_name -> threavia.backend.v1.SkillFetchRequest
-	18, // 31: threavia.backend.v1.BackendToCore.workspace_diff:type_name -> threavia.backend.v1.WorkspaceDiff
-	19, // 32: threavia.backend.v1.BackendToCore.repository_status:type_name -> threavia.backend.v1.RepositoryStatus
+	18, // 29: threavia.backend.v1.BackendToCore.skill_inventory:type_name -> threavia.backend.v1.SkillInventory
+	19, // 30: threavia.backend.v1.BackendToCore.skill_fetch_request:type_name -> threavia.backend.v1.SkillFetchRequest
+	20, // 31: threavia.backend.v1.BackendToCore.workspace_diff:type_name -> threavia.backend.v1.WorkspaceDiff
+	21, // 32: threavia.backend.v1.BackendToCore.repository_status:type_name -> threavia.backend.v1.RepositoryStatus
 	3,  // 33: threavia.backend.v1.BackendToCore.quota_report:type_name -> threavia.backend.v1.QuotaReport
-	14, // 34: threavia.backend.v1.BackendToCore.review_workspace:type_name -> threavia.backend.v1.ReviewWorkspace
-	13, // 35: threavia.backend.v1.BackendToCore.mcp_response:type_name -> threavia.backend.v1.McpResponse
+	16, // 34: threavia.backend.v1.BackendToCore.review_workspace:type_name -> threavia.backend.v1.ReviewWorkspace
+	15, // 35: threavia.backend.v1.BackendToCore.mcp_response:type_name -> threavia.backend.v1.McpResponse
 	11, // 36: threavia.backend.v1.BackendToCore.monitor_report:type_name -> threavia.backend.v1.MonitorReport
-	20, // 37: threavia.backend.v1.BackendToCore.workspace_files:type_name -> threavia.backend.v1.WorkspaceFiles
-	38, // 38: threavia.backend.v1.CoreToBackend.welcome:type_name -> threavia.backend.v1.Welcome
-	39, // 39: threavia.backend.v1.CoreToBackend.start_job:type_name -> threavia.backend.v1.StartJob
-	40, // 40: threavia.backend.v1.CoreToBackend.cancel_job:type_name -> threavia.backend.v1.CancelJob
-	41, // 41: threavia.backend.v1.CoreToBackend.validation_resolution:type_name -> threavia.backend.v1.ValidationResolution
-	42, // 42: threavia.backend.v1.CoreToBackend.user_input_resolution:type_name -> threavia.backend.v1.UserInputResolution
-	43, // 43: threavia.backend.v1.CoreToBackend.job_input_now:type_name -> threavia.backend.v1.JobInputNow
-	44, // 44: threavia.backend.v1.CoreToBackend.job_input_next:type_name -> threavia.backend.v1.JobInputNext
-	45, // 45: threavia.backend.v1.CoreToBackend.reconcile_instruction:type_name -> threavia.backend.v1.ReconcileInstruction
-	46, // 46: threavia.backend.v1.CoreToBackend.event_ack:type_name -> threavia.backend.v1.EventAck
-	47, // 47: threavia.backend.v1.CoreToBackend.core_tool_response:type_name -> threavia.backend.v1.CoreToolResponse
-	48, // 48: threavia.backend.v1.CoreToBackend.skill_bundle:type_name -> threavia.backend.v1.SkillBundle
-	49, // 49: threavia.backend.v1.CoreToBackend.update_job_policy:type_name -> threavia.backend.v1.UpdateJobPolicy
-	50, // 50: threavia.backend.v1.CoreToBackend.workspace_diff_request:type_name -> threavia.backend.v1.WorkspaceDiffRequest
-	51, // 51: threavia.backend.v1.CoreToBackend.repository_status_request:type_name -> threavia.backend.v1.RepositoryStatusRequest
-	52, // 52: threavia.backend.v1.CoreToBackend.review_workspace_request:type_name -> threavia.backend.v1.ReviewWorkspaceRequest
-	53, // 53: threavia.backend.v1.CoreToBackend.mcp_request:type_name -> threavia.backend.v1.McpRequest
-	12, // 54: threavia.backend.v1.CoreToBackend.monitor_control:type_name -> threavia.backend.v1.MonitorControl
-	54, // 55: threavia.backend.v1.CoreToBackend.workspace_files_request:type_name -> threavia.backend.v1.WorkspaceFilesRequest
-	32, // 56: threavia.backend.v1.MonitorReport.snapshot:type_name -> google.protobuf.Struct
-	28, // 57: threavia.backend.v1.MonitorReport.connected_at:type_name -> google.protobuf.Timestamp
-	32, // 58: threavia.backend.v1.McpResponse.result:type_name -> google.protobuf.Struct
-	35, // 59: threavia.backend.v1.McpResponse.error:type_name -> threavia.backend.v1.Error
-	32, // 60: threavia.backend.v1.ReviewWorkspace.result:type_name -> google.protobuf.Struct
-	35, // 61: threavia.backend.v1.ReviewWorkspace.error:type_name -> threavia.backend.v1.Error
-	15, // 62: threavia.backend.v1.SkillInventory.local:type_name -> threavia.backend.v1.LocalSkill
-	35, // 63: threavia.backend.v1.WorkspaceDiff.error:type_name -> threavia.backend.v1.Error
-	28, // 64: threavia.backend.v1.RepositoryStatus.fetched_at:type_name -> google.protobuf.Timestamp
-	35, // 65: threavia.backend.v1.RepositoryStatus.error:type_name -> threavia.backend.v1.Error
-	35, // 66: threavia.backend.v1.WorkspaceFiles.error:type_name -> threavia.backend.v1.Error
-	9,  // 67: threavia.backend.v1.BackendControl.Connect:input_type -> threavia.backend.v1.BackendToCore
-	10, // 68: threavia.backend.v1.BackendControl.Connect:output_type -> threavia.backend.v1.CoreToBackend
-	68, // [68:69] is the sub-list for method output_type
-	67, // [67:68] is the sub-list for method input_type
-	67, // [67:67] is the sub-list for extension type_name
-	67, // [67:67] is the sub-list for extension extendee
-	0,  // [0:67] is the sub-list for field type_name
+	22, // 37: threavia.backend.v1.BackendToCore.workspace_files:type_name -> threavia.backend.v1.WorkspaceFiles
+	13, // 38: threavia.backend.v1.BackendToCore.scratch_inventory:type_name -> threavia.backend.v1.ScratchInventory
+	40, // 39: threavia.backend.v1.CoreToBackend.welcome:type_name -> threavia.backend.v1.Welcome
+	41, // 40: threavia.backend.v1.CoreToBackend.start_job:type_name -> threavia.backend.v1.StartJob
+	42, // 41: threavia.backend.v1.CoreToBackend.cancel_job:type_name -> threavia.backend.v1.CancelJob
+	43, // 42: threavia.backend.v1.CoreToBackend.validation_resolution:type_name -> threavia.backend.v1.ValidationResolution
+	44, // 43: threavia.backend.v1.CoreToBackend.user_input_resolution:type_name -> threavia.backend.v1.UserInputResolution
+	45, // 44: threavia.backend.v1.CoreToBackend.job_input_now:type_name -> threavia.backend.v1.JobInputNow
+	46, // 45: threavia.backend.v1.CoreToBackend.job_input_next:type_name -> threavia.backend.v1.JobInputNext
+	47, // 46: threavia.backend.v1.CoreToBackend.reconcile_instruction:type_name -> threavia.backend.v1.ReconcileInstruction
+	48, // 47: threavia.backend.v1.CoreToBackend.event_ack:type_name -> threavia.backend.v1.EventAck
+	49, // 48: threavia.backend.v1.CoreToBackend.core_tool_response:type_name -> threavia.backend.v1.CoreToolResponse
+	50, // 49: threavia.backend.v1.CoreToBackend.skill_bundle:type_name -> threavia.backend.v1.SkillBundle
+	51, // 50: threavia.backend.v1.CoreToBackend.update_job_policy:type_name -> threavia.backend.v1.UpdateJobPolicy
+	52, // 51: threavia.backend.v1.CoreToBackend.workspace_diff_request:type_name -> threavia.backend.v1.WorkspaceDiffRequest
+	53, // 52: threavia.backend.v1.CoreToBackend.repository_status_request:type_name -> threavia.backend.v1.RepositoryStatusRequest
+	54, // 53: threavia.backend.v1.CoreToBackend.review_workspace_request:type_name -> threavia.backend.v1.ReviewWorkspaceRequest
+	55, // 54: threavia.backend.v1.CoreToBackend.mcp_request:type_name -> threavia.backend.v1.McpRequest
+	12, // 55: threavia.backend.v1.CoreToBackend.monitor_control:type_name -> threavia.backend.v1.MonitorControl
+	56, // 56: threavia.backend.v1.CoreToBackend.workspace_files_request:type_name -> threavia.backend.v1.WorkspaceFilesRequest
+	14, // 57: threavia.backend.v1.CoreToBackend.scratch_verdict:type_name -> threavia.backend.v1.ScratchVerdict
+	34, // 58: threavia.backend.v1.MonitorReport.snapshot:type_name -> google.protobuf.Struct
+	30, // 59: threavia.backend.v1.MonitorReport.connected_at:type_name -> google.protobuf.Timestamp
+	34, // 60: threavia.backend.v1.McpResponse.result:type_name -> google.protobuf.Struct
+	37, // 61: threavia.backend.v1.McpResponse.error:type_name -> threavia.backend.v1.Error
+	34, // 62: threavia.backend.v1.ReviewWorkspace.result:type_name -> google.protobuf.Struct
+	37, // 63: threavia.backend.v1.ReviewWorkspace.error:type_name -> threavia.backend.v1.Error
+	17, // 64: threavia.backend.v1.SkillInventory.local:type_name -> threavia.backend.v1.LocalSkill
+	37, // 65: threavia.backend.v1.WorkspaceDiff.error:type_name -> threavia.backend.v1.Error
+	30, // 66: threavia.backend.v1.RepositoryStatus.fetched_at:type_name -> google.protobuf.Timestamp
+	37, // 67: threavia.backend.v1.RepositoryStatus.error:type_name -> threavia.backend.v1.Error
+	37, // 68: threavia.backend.v1.WorkspaceFiles.error:type_name -> threavia.backend.v1.Error
+	9,  // 69: threavia.backend.v1.BackendControl.Connect:input_type -> threavia.backend.v1.BackendToCore
+	10, // 70: threavia.backend.v1.BackendControl.Connect:output_type -> threavia.backend.v1.CoreToBackend
+	70, // [70:71] is the sub-list for method output_type
+	69, // [69:70] is the sub-list for method input_type
+	69, // [69:69] is the sub-list for extension type_name
+	69, // [69:69] is the sub-list for extension extendee
+	0,  // [0:69] is the sub-list for field type_name
 }
 
 func init() { file_threavia_backend_v1_backend_proto_init() }
@@ -2418,6 +2554,7 @@ func file_threavia_backend_v1_backend_proto_init() {
 		(*BackendToCore_McpResponse)(nil),
 		(*BackendToCore_MonitorReport)(nil),
 		(*BackendToCore_WorkspaceFiles)(nil),
+		(*BackendToCore_ScratchInventory)(nil),
 	}
 	file_threavia_backend_v1_backend_proto_msgTypes[10].OneofWrappers = []any{
 		(*CoreToBackend_Welcome)(nil),
@@ -2438,6 +2575,7 @@ func file_threavia_backend_v1_backend_proto_init() {
 		(*CoreToBackend_McpRequest)(nil),
 		(*CoreToBackend_MonitorControl)(nil),
 		(*CoreToBackend_WorkspaceFilesRequest)(nil),
+		(*CoreToBackend_ScratchVerdict)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2445,7 +2583,7 @@ func file_threavia_backend_v1_backend_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_threavia_backend_v1_backend_proto_rawDesc), len(file_threavia_backend_v1_backend_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

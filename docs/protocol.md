@@ -507,3 +507,47 @@ Core emits persistent monitor.changed notices in the session scope. Monitoring
 wakeups are queued Jobs with origin channel monitor and user.message.monitorId;
 their output is system-originated command data, not human authorization. See
 [Persistent background monitoring](monitoring.md) for limits and recovery.
+
+### Scratch retention
+
+Core announces with Welcome.scratch_retention that it answers ScratchInventory.
+Without it, the backend neither reports nor deletes any scratch directory, so
+an older Core changes nothing.
+
+ScratchInventory.run_ids names the top-level scratch directories whose name is
+a Run of the backend's local state. Other directories are never reported nor
+deleted, which protects those of another backend sharing the same path. The
+backend sends it, when it names at least one Run, on every connection and then
+hourly.
+
+Core answers with ScratchVerdict.delete_run_ids, sent only when non-empty. It
+names a reported Run when:
+- Core no longer knows it, but recorded its deletion for this backend: its
+  session, or its project, was deleted;
+- it belongs to this backend, its session has been ARCHIVED for at least seven
+  days (archived_at), and none of its Jobs is unfinished in Core (any status
+  but COMPLETED, FAILED and CANCELLED). Core's status is the reference: the
+  backend's own record of a Job Core cancelled directly may never end.
+
+Either way, Core keeps a Run while a known directory bound on this backend has
+the Run's identifier as one full component of its path: a session may work in
+a worktree inside another Run's scratch.
+
+A Run of an active session is never named, however old, nor one of another
+backend. Neither is a Run Core does not know without a recorded deletion: it
+may come from another Core or from a restored database, and its session may be
+active. Runs deleted before Core recorded deletions are never named. Core takes
+the backend from the authenticated connection, never from the message, and
+ignores identifiers that are not canonical lower-case UUIDs.
+
+The verdict is handled outside the stream reader, one deletion at a time. Even
+when named, the backend keeps a directory that is not a Run of its local state,
+one while a Job of that Run runs, even one not yet saved to that state, and one
+while a running Job of any session has its working directory inside it. It
+refuses a Run directory that is itself a mount point. For each worktree in a
+directory it deletes, it removes only that worktree's administrative entry
+from its clone (`.git/worktrees/<name>`), and only when the entry's `gitdir`
+file names the deleted worktree, so that its branch can be checked out
+elsewhere; it does not run `git worktree prune`. A deleted scratch only
+loses the agent's working files: messages, artifacts and attachments live in
+Core. A session unarchived afterwards starts again with an empty scratch.
