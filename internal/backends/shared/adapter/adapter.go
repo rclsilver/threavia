@@ -48,6 +48,9 @@ type Adapter struct {
 	monitorCancel      context.CancelFunc
 	monitorsEnabled    bool
 	monitorConnectedAt time.Time
+	scratchCancel      context.CancelFunc
+	scratchEnabled     bool
+	scratchMu          sync.Mutex // one scratch verdict at a time
 	quotaCancel        context.CancelFunc
 	quotaMu            sync.Mutex
 	quotaSnapshot      *quotas.Status
@@ -159,6 +162,7 @@ func (a *Adapter) OnConnected(ctx context.Context, welcome *backendv1.Welcome) e
 	err := a.refreshProviderStatus(ctx)
 	a.startQuotaReporting(ctx)
 	a.startMonitorReporting(ctx, welcome.GetPersistentMonitors(), welcome.GetServerTime().AsTime())
+	a.startScratchRetention(ctx, welcome.GetScratchRetention())
 	return err
 }
 
@@ -175,6 +179,11 @@ func (a *Adapter) OnDisconnected(_ context.Context, cause error) {
 		a.quotaCancel()
 		a.quotaCancel = nil
 	}
+	if a.scratchCancel != nil {
+		a.scratchCancel()
+		a.scratchCancel = nil
+	}
+	a.scratchEnabled = false
 	a.mu.Unlock()
 	if cause != nil {
 		a.logger.Warn("disconnected from core", slog.String("cause", cause.Error()))

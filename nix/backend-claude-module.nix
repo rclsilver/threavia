@@ -111,8 +111,8 @@ in
         what the backend owns with what the work produced, and it asks the
         account for write access it has no other reason to want.
 
-        Whatever the location, what nobody came back for after a week is swept
-        when the backend starts.
+        Whatever the location, a Run's directory is deleted once Core says its
+        session was deleted, or archived for seven days.
       '';
     };
 

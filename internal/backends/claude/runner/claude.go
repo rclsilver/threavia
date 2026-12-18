@@ -232,7 +232,6 @@ func NewClaude(binary string, tools *mcp.Server, opts Options, logger *slog.Logg
 	if binary == "" {
 		binary = "claude"
 	}
-	sweepScratch(opts.Scratch, logger)
 	return &Claude{
 		binary:    binary,
 		tools:     tools,
@@ -243,9 +242,6 @@ func NewClaude(binary string, tools *mcp.Server, opts Options, logger *slog.Logg
 		running:   make(map[string]*execution),
 	}
 }
-
-// sweepScratch removes what previous Runs left behind and nobody came back for.
-func sweepScratch(root string, logger *slog.Logger) { runner.SweepScratch(root, logger) }
 
 // ScratchDir names the directory a Run writes its intermediate files in,
 // without making it. The permission gate needs the name to say where a file

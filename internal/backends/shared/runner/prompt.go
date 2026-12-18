@@ -1,12 +1,10 @@
 package runner
 
 import (
-	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	backendv1 "github.com/rclsilver/threavia/gen/threavia/backend/v1"
 	"github.com/rclsilver/threavia/internal/backends/shared/mcp"
@@ -200,31 +198,4 @@ func ExecutablesOnPath() []string {
 		names = names[:most]
 	}
 	return names
-}
-
-// scratchKept is how long an abandoned Run's files stay. Long enough that a
-// Session picked up the next morning still finds what it left, short enough
-// that the state directory does not grow for ever.
-const scratchKept = 7 * 24 * time.Hour
-
-// SweepScratch removes what previous Runs left behind and nobody came back for.
-func SweepScratch(root string, logger *slog.Logger) {
-	if root == "" {
-		return
-	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		info, err := entry.Info()
-		if err != nil || time.Since(info.ModTime()) < scratchKept {
-			continue
-		}
-		if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
-			logger.Warn("cannot remove an abandoned scratch directory",
-				slog.String("path", filepath.Join(root, entry.Name())),
-				slog.String("error", err.Error()))
-		}
-	}
 }

@@ -131,7 +131,6 @@ func New(binary string, tools *mcp.Server, options Options, logger *slog.Logger)
 	if options.Version == "" {
 		options.Version = "dev"
 	}
-	contract.SweepScratch(options.Scratch, logger)
 	c := &Codex{binary: binary, tools: tools, options: options, logger: logger, running: make(map[string]*execution), pendingPolicies: make(map[string]policy.Policy), available: contract.ExecutablesOnPath(), startupTimeout: 30 * time.Second, compactionTimeout: 5 * time.Minute}
 	c.command = func(ctx context.Context, hookCommand string) *exec.Cmd {
 		quoted, _ := json.Marshal(hookCommand)

@@ -404,6 +404,35 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"ok"}'
 	}
 }
 
+// TestStartupKeepsOldScratch pins that starting the backend deletes no scratch.
+// It used to delete every directory untouched for a week, the scratch of an
+// active Session included: work inside a worktree does not change the date of
+// the Run's directory. Core now says which ones may go.
+func TestStartupKeepsOldScratch(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	file := filepath.Join(root, "old-run", "file")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("work\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-30 * 24 * time.Hour)
+	for _, path := range []string{file, filepath.Dir(file), root} {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	runner.NewClaude("claude", nil, runner.Options{Scratch: root}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if _, err := os.Stat(file); err != nil {
+		t.Fatalf("starting the runner deleted an old scratch: %v", err)
+	}
+}
+
 // TestProviderErrorBecomesAFailedJob pins that a provider error is reported as
 // a failure rather than as a completion.
 func TestProviderErrorBecomesAFailedJob(t *testing.T) {

@@ -161,7 +161,9 @@ references/assets, local skill discovery and permissions in both backends.
 | `auto` mode reviewer | native `auto_review` |
 | interrupt + stream-json input | `turn/interrupt` + `turn/start`, `turn/steer` |
 
-Both backends sweep Run scratch directories older than seven days at start.
+Both backends delete a Run's scratch directory once Core says its session was
+deleted or archived for seven days; see
+[Scratch retention](protocol.md#scratch-retention).
 
 ### Sub-agents
 
