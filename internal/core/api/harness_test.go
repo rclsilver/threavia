@@ -169,6 +169,7 @@ type fakeBackend struct {
 	inputs       chan *backendv1.UserInputResolution
 	reconciles   chan *backendv1.ReconcileInstruction
 	files        chan *backendv1.WorkspaceFilesRequest
+	verdicts     chan *backendv1.ScratchVerdict
 	acceptStarts bool
 	// Optional barrier before the SDK sends its initial reconciliation report.
 	reconcileGate <-chan struct{}
@@ -216,6 +217,10 @@ func (b *fakeBackend) OnReconcileInstruction(_ context.Context, cmd *backendv1.R
 	return nil
 }
 
+func (b *fakeBackend) OnScratchVerdict(_ context.Context, verdict *backendv1.ScratchVerdict) {
+	b.verdicts <- verdict
+}
+
 // registerBackend creates a BackendInstance through the public API, the way a
 // real backend does: a one-shot user token in, a persistent credential out.
 func (c *core) registerBackend(name string) (id, credential string) {
@@ -260,6 +265,7 @@ func (c *core) connectBackendWithReconcileGate(credential string, gate <-chan st
 		inputs:        make(chan *backendv1.UserInputResolution, 8),
 		reconciles:    make(chan *backendv1.ReconcileInstruction, 8),
 		files:         make(chan *backendv1.WorkspaceFilesRequest, 8),
+		verdicts:      make(chan *backendv1.ScratchVerdict, 8),
 		reconcileGate: gate,
 	}
 

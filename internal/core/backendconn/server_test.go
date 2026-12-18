@@ -130,6 +130,9 @@ func TestConnectHandshake(t *testing.T) {
 	if welcome.GetHeartbeatIntervalSeconds() != 1 {
 		t.Errorf("heartbeat interval = %d, want 1", welcome.GetHeartbeatIntervalSeconds())
 	}
+	if !welcome.GetScratchRetention() {
+		t.Error("the welcome must announce scratch retention, or the backend never sends its inventory")
+	}
 
 	// A heartbeat keeps the connection alive and is recorded.
 	sentAt := time.Date(2026, 10, 6, 20, 0, 0, 0, time.UTC)

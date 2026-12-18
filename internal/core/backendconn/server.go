@@ -122,6 +122,7 @@ func (s *Server) Connect(stream backendv1.BackendControl_ConnectServer) error {
 				ProviderRecovery:         true,
 				HumanReview:              true,
 				PersistentMonitors:       true,
+				ScratchRetention:         true,
 			},
 		},
 	}
@@ -270,6 +271,19 @@ func (s *Server) handle(ctx context.Context, instanceID domain.BackendInstanceID
 				logger.Error("cannot record monitor", "error", err)
 			} else if control != nil {
 				conn.Send(&backendv1.CoreToBackend{Message: &backendv1.CoreToBackend_MonitorControl{MonitorControl: control}})
+			}
+		}
+		return nil
+	case *backendv1.BackendToCore_ScratchInventory:
+		if sink, ok := s.sink.(interface {
+			ScratchInventory(context.Context, domain.BackendInstanceID, *backendv1.ScratchInventory) (*backendv1.ScratchVerdict, error)
+		}); ok {
+			verdict, err := sink.ScratchInventory(ctx, instanceID, body.ScratchInventory)
+			if err != nil {
+				// Nothing is deleted without a verdict; the next inventory retries.
+				logger.Error("cannot judge scratch inventory", "error", err)
+			} else if len(verdict.GetDeleteRunIds()) > 0 {
+				conn.Send(&backendv1.CoreToBackend{Message: &backendv1.CoreToBackend_ScratchVerdict{ScratchVerdict: verdict}})
 			}
 		}
 		return nil

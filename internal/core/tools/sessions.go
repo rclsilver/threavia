@@ -121,7 +121,7 @@ func sessionSpecs() []Spec {
 		},
 		{
 			Name:        NameSessionArchive,
-			Description: "Archive a finished managed session, or restore it. Stop or finish its jobs before archiving. History and files are kept.",
+			Description: "Archive a finished managed session, or restore it. Stop or finish its jobs before archiving. History and published files are kept; the agent's scratch on the backend, worktrees included, is deleted seven days after archiving.",
 			InputSchema: object(map[string]any{
 				"sessionId": str("The directly managed session."),
 				"archived":  map[string]any{"type": "boolean"},
