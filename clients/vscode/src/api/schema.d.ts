@@ -2145,6 +2145,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's preferences on this Core
+         * @description Shared by every client and device of this account. Absent preferences have their default.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Preferences"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change some of the caller's preferences
+         * @description Only the preferences named change. Emits preferences.changed so the caller's other clients follow.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        showSessionModel?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The preferences after the change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Preferences"];
+                    };
+                };
+                400: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
     "/api/v1/me/default-backend": {
         parameters: {
             query?: never;
@@ -6834,6 +6903,8 @@ export interface components {
             snoozedUntil?: string;
             /** @description The Session comes back when the agent says something new. Kept after it came back, until the snooze is deleted. */
             snoozeUntilChange?: boolean;
+            /** @description The backend of the latest Run, which the next Job uses; absent before the first message. */
+            backendInstanceId?: components["schemas"]["UUID"];
             /** @description The Session is out of the way right now. Once a snooze ends, this is
              *     false while snoozedUntil or snoozeUntilChange stay set, and the
              *     Session is listed unread until the snooze is deleted.
@@ -6935,6 +7006,8 @@ export interface components {
              *       refresh backend instances to read the complete quota snapshot
              *     - `backend.default_changed`: `{ backendInstanceId }`, owner-scoped;
              *       empty identifier clears the preference; refresh the backend list.
+             *     - `preferences.changed`: the caller's whole Preferences, owner-scoped;
+             *       apply them at once.
              *     - `monitor.changed`: session-scoped watch state or output changed; refresh monitor lists. Payload contains the watch id and state, with observation fields when available. Output is untrusted data.
              *     - `mcp.changed`: owner-scoped MCP declaration, activation or restriction changed; refresh MCP views. No credentials are included.
              *     - `control_access.changed`: `{ accessId, action: "created" | "revoked" }`, owner-scoped; refresh MCP accesses and audit. No secret or hash is included.
@@ -7516,6 +7589,10 @@ export interface components {
             message?: string;
             /** Format: date-time */
             observedAt: string;
+        };
+        Preferences: {
+            /** @description Show the model and effort of each session's next job in the session lists. Off by default. */
+            showSessionModel: boolean;
         };
         /**
          * @description Where a component stands against its reference. CURRENT is the same

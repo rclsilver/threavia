@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { backendTargets, commandInsert, composerCommands, composerToken, matchCommands, modelPill, promptHistory, recall, renameRequest, replaceToken, skillMention } from '../../shared/composer';
+import { backendTargets, commandInsert, composerCommands, composerToken, matchCommands, modelPill, promptHistory, recall, renameRequest, replaceToken, sessionModelLabel, skillMention } from '../../shared/composer';
 
 describe('composer suggestions', () => {
   it('offers commands only for the first word and files for any @ word', () => {
@@ -146,5 +146,24 @@ describe('model pill', () => {
     expect(modelPill(catalog, 'haiku', '')).toMatchObject({ name: 'Haiku', effort: undefined, efforts: [] });
     expect(modelPill(catalog, 'gone', 'low')).toMatchObject({ name: 'gone (unavailable)', unavailable: true, efforts: [] });
     expect(modelPill(undefined, '', '')).toMatchObject({ name: 'Default', effort: undefined });
+  });
+});
+
+describe('session model label', () => {
+  const backend = { features: ['MODEL_SELECTION'], modelCatalog: { defaultModel: 'opus', defaultEffort: 'medium', models: [
+    { id: 'opus', name: 'Opus 5.5', efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' },
+    { id: 'fable', name: 'Fable 5.1', efforts: ['low', 'high'], defaultEffort: 'high' },
+  ] } };
+  it('names the model and effort of the next job', () => {
+    expect(sessionModelLabel({}, backend)).toBe('Opus 5.5 · medium');
+    expect(sessionModelLabel({ model: 'fable' }, backend)).toBe('Fable 5.1 · high');
+    expect(sessionModelLabel({ model: 'fable', effort: 'low' }, backend)).toBe('Fable 5.1 · low');
+    expect(sessionModelLabel({ model: 'gone' }, backend)).toBe('gone (unavailable)');
+  });
+  it('says nothing it does not know', () => {
+    expect(sessionModelLabel({}, undefined)).toBeUndefined();
+    expect(sessionModelLabel({}, { features: [] })).toBeUndefined();
+    expect(sessionModelLabel({ model: 'opus', effort: 'high' }, undefined)).toBe('opus · high');
+    expect(sessionModelLabel({}, { features: ['MODEL_SELECTION'], modelCatalog: { models: [] } })).toBeUndefined();
   });
 });

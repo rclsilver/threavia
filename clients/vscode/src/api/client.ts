@@ -5,6 +5,7 @@ import type {
   Artifact,
   Monitor,
   Notification,
+  Preferences,
   Attention,
   AuthPublic,
   BackendInstance,
@@ -290,6 +291,15 @@ export class CoreClient {
   }
 
   /** What agents told the person and is still unread, WARNING first. */
+  /** The account's preferences on this Core. */
+  async preferences(): Promise<Preferences> {
+    return this.get<Preferences>('/api/v1/me/preferences');
+  }
+
+  async updatePreferences(patch: Partial<Preferences>): Promise<Preferences> {
+    return this.patch<Preferences>('/api/v1/me/preferences', patch);
+  }
+
   /** What should be updated; an older Core answers 404, which the caller ignores. */
   async updates(): Promise<UpdatesReport> {
     return this.get<UpdatesReport>('/api/v1/updates');

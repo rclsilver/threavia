@@ -997,6 +997,37 @@ paths:
         "400":
           $ref: "#/components/responses/Error"
 
+  /api/v1/me/preferences:
+    get:
+      tags: [backends]
+      summary: The caller's preferences on this Core
+      description: Shared by every client and device of this account. Absent preferences have their default.
+      responses:
+        "200":
+          description: The preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Preferences" }
+    patch:
+      tags: [backends]
+      summary: Change some of the caller's preferences
+      description: Only the preferences named change. Emits preferences.changed so the caller's other clients follow.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                showSessionModel: { type: boolean }
+      responses:
+        "200":
+          description: The preferences after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Preferences" }
+        "400": { $ref: "#/components/responses/Error" }
+
   /api/v1/me/default-backend:
     put:
       tags: [backends]
@@ -3776,6 +3807,9 @@ components:
         snoozeUntilChange:
           type: boolean
           description: The Session comes back when the agent says something new. Kept after it came back, until the snooze is deleted.
+        backendInstanceId:
+          $ref: "#/components/schemas/UUID"
+          description: The backend of the latest Run, which the next Job uses; absent before the first message.
         snoozed:
           type: boolean
           description: |
@@ -3868,6 +3902,8 @@ components:
               refresh backend instances to read the complete quota snapshot
             - `backend.default_changed`: `{ backendInstanceId }`, owner-scoped;
               empty identifier clears the preference; refresh the backend list.
+            - `preferences.changed`: the caller's whole Preferences, owner-scoped;
+              apply them at once.
             - `monitor.changed`: session-scoped watch state or output changed; refresh monitor lists. Payload contains the watch id and state, with observation fields when available. Output is untrusted data.
             - `mcp.changed`: owner-scoped MCP declaration, activation or restriction changed; refresh MCP views. No credentials are included.
             - `control_access.changed`: `{ accessId, action: "created" | "revoked" }`, owner-scoped; refresh MCP accesses and audit. No secret or hash is included.
@@ -4568,6 +4604,13 @@ components:
         message: { type: string }
         observedAt: { type: string, format: date-time }
 
+    Preferences:
+      type: object
+      required: [showSessionModel]
+      properties:
+        showSessionModel:
+          type: boolean
+          description: Show the model and effort of each session's next job in the session lists. Off by default.
     UpdateStatus:
       type: string
       description: |

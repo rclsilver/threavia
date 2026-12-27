@@ -36,7 +36,9 @@ export type Effect =
   | { kind: 'projects' }
   /** The instructions read at `path`, a level's `/instructions` path, changed elsewhere. */
   | { kind: 'instructions'; path: string }
-  | { kind: 'mcp' };
+  | { kind: 'mcp' }
+  /** The account's preferences changed on another client. */
+  | { kind: 'preferences' };
 
 /** How old an ended Job can be and still be told: a replay is not news. */
 export const JOB_ENDED_FRESH_FOR = 2 * 60_000;
@@ -73,6 +75,8 @@ export function effectsOf(event: Event, now: number = Date.now()): Effect[] {
       return [{ kind: 'backends' }];
     case 'directory.changed':
       return [{ kind: 'directories' }];
+    case 'preferences.changed':
+      return [{ kind: 'preferences' }];
     case 'working_directory.changed':
       return [{ kind: 'directories' }, { kind: 'sessions' }, ...snapshot(sessionId), ...repository(sessionId)];
     case 'project.created':

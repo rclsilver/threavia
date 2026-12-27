@@ -59,6 +59,9 @@ type Session struct {
 	SnoozeUntilChange bool       `json:"snoozeUntilChange,omitempty"`
 	// Snoozed says the Session is out of the way right now.
 	Snoozed bool `json:"snoozed,omitempty"`
+	// BackendInstanceID is the backend of its latest Run, which its next Job
+	// uses; absent before the first message.
+	BackendInstanceID *BackendInstanceID `json:"backendInstanceId,omitempty"`
 	// ActiveJobStatus is the status of the oldest Job not yet finished, absent
 	// when nothing is running or queued. Filled on lists only, so a sidebar can
 	// say which Session is working without opening each one.

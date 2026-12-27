@@ -181,6 +181,11 @@
         "category": "Threavia"
       },
       {
+        "command": "threavia.toggleSessionModel",
+        "title": "Show or Hide the Model and Effort of Sessions",
+        "category": "Threavia"
+      },
+      {
         "command": "threavia.addCore",
         "title": "Add Core…",
         "category": "Threavia",
@@ -784,6 +789,11 @@
         {
           "command": "threavia.addCore",
           "when": "view == threavia.sidebar",
+          "group": "settings"
+        },
+        {
+          "command": "threavia.toggleSessionModel",
+          "when": "view == threavia.sidebar && threavia.state == ready",
           "group": "settings"
         },
         {

@@ -28,6 +28,7 @@ export type Me = Schemas['Me'];
 export type FileDiff = Schemas['FileDiff'];
 export type Run = Schemas['Run'];
 export type BackendInstance = Schemas['BackendInstance'];
+export type Preferences = Schemas['Preferences'];
 export type HandoffPreview = Schemas['HandoffPreview'];
 export type Handoff = Schemas['Handoff'];
 export type BackendQuotas = Schemas['BackendQuotas'];

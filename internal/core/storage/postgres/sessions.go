@@ -12,7 +12,8 @@ import (
 
 const sessionColumns = `s.id, s.project_id, s.title, s.status, s.working_directory_id,
 	s.created_at, s.updated_at, s.archived_at, s.pinned_at, s.manager_session_id, s.model, s.effort,
-	s.read_sequence, s.snoozed_until, s.snooze_until_change, ` + snoozedNow
+	s.read_sequence, s.snoozed_until, s.snooze_until_change, ` + snoozedNow + `,
+	(SELECT r.backend_instance_id FROM runs r WHERE r.session_id = s.id ORDER BY r.created_at DESC LIMIT 1)`
 
 // CreateSession inserts a Session.
 func (s *Store) CreateSession(ctx context.Context, session *domain.Session) error {
@@ -228,7 +229,7 @@ func readSessionList(rows pgx.Rows) ([]domain.Session, error) {
 		err := rows.Scan(&session.ID, &session.ProjectID, &session.Title, &session.Status,
 			&session.WorkingDirectoryID, &session.CreatedAt, &session.UpdatedAt, &session.ArchivedAt, &session.PinnedAt,
 			&session.ManagerSessionID, &session.Model, &session.Effort, &session.ReadSequence,
-			&session.SnoozedUntil, &session.SnoozeUntilChange, &session.Snoozed,
+			&session.SnoozedUntil, &session.SnoozeUntilChange, &session.Snoozed, &session.BackendInstanceID,
 			&session.ActiveJobStatus, &session.Unread)
 		if err != nil {
 			return nil, classify(err, "read session")
@@ -282,7 +283,7 @@ func scanSession(row scanner, extra ...any) (domain.Session, error) {
 	var session domain.Session
 	err := row.Scan(append([]any{&session.ID, &session.ProjectID, &session.Title, &session.Status,
 		&session.WorkingDirectoryID, &session.CreatedAt, &session.UpdatedAt, &session.ArchivedAt, &session.PinnedAt, &session.ManagerSessionID, &session.Model, &session.Effort,
-		&session.ReadSequence, &session.SnoozedUntil, &session.SnoozeUntilChange, &session.Snoozed}, extra...)...)
+		&session.ReadSequence, &session.SnoozedUntil, &session.SnoozeUntilChange, &session.Snoozed, &session.BackendInstanceID}, extra...)...)
 	return session, classify(err, "read session")
 }
 

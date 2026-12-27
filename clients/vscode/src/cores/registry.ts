@@ -39,6 +39,7 @@ export class Cores implements vscode.Disposable {
   private readonly listeners = new Map<keyof Topics, Set<Listener<never>>>();
   private readonly attentionListeners = new Set<(core: Core) => void>();
   private readonly notificationListeners = new Set<(core: Core) => void>();
+  private readonly preferenceListeners = new Set<(core: Core) => void>();
   private readonly changed = new vscode.EventEmitter<Core | undefined>();
   /** A Core was added, removed, renamed, or changed state; undefined when the list changed. */
   readonly onDidChange = this.changed.event;
@@ -199,6 +200,9 @@ export class Cores implements vscode.Disposable {
     core.notifications.onChange(() => {
       for (const listener of this.notificationListeners) listener(core);
     });
+    core.preferences.onChange(() => {
+      for (const listener of this.preferenceListeners) listener(core);
+    });
     // What should be updated is listed with them.
     core.updates.onChange(() => {
       for (const listener of this.notificationListeners) listener(core);
@@ -281,6 +285,12 @@ export class Cores implements vscode.Disposable {
   onAttention(listener: (core: Core) => void): vscode.Disposable {
     this.attentionListeners.add(listener);
     return { dispose: () => void this.attentionListeners.delete(listener) };
+  }
+
+  /** Told when the account's preferences changed on any Core. */
+  onPreferences(listener: (core: Core) => void): vscode.Disposable {
+    this.preferenceListeners.add(listener);
+    return { dispose: () => void this.preferenceListeners.delete(listener) };
   }
 
   /** Told when what agents told the person changed on any Core. */

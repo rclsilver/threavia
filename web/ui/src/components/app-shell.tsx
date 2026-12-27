@@ -38,12 +38,14 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { matchesSearch, SESSION_SECTIONS, sessionSections, sessionsByTitle, snoozeBack, wokeFromSnooze } from '../../../../clients/shared/sessions';
 import { hasUnreadWarning } from '../../../../clients/shared/notifications';
+import { sessionModelLabel } from '../../../../clients/shared/composer';
 import { SessionMenu } from '@/components/session-actions';
 
 import {
   useAttention,
   useNotifications,
   useUpdateNotices,
+  usePreferences,
   useBackends,
   useCreateProject,
   useMe,
@@ -632,9 +634,9 @@ function SessionList({
                           (section.key === 'recent' || section.key === 'snoozed') && !showArchived && current !== session.id && 'text-muted hover:text-text',
                         )}
                       >
-                        <span className={cn('min-w-0 flex-1 truncate', unread(session, current) && 'text-text font-medium')}>
+                        <SessionTitle session={session} className={cn(unread(session, current) && 'text-text font-medium')}>
                           {session.title || 'Untitled session'}
-                        </span>
+                        </SessionTitle>
                         {everywhere && session.projectId !== projectId && (
                           <span className="border-border text-muted max-w-24 shrink-0 truncate rounded border px-1 text-[0.6875rem]">{nameOf(session.projectId)}</span>
                         )}
@@ -704,6 +706,25 @@ function MoveNotice({ moved, projects, onDismiss }: { moved: { session: Session;
  * The mark of something unread. The title beside it turns medium weight too,
  * so the state is never colour alone.
  */
+/**
+ * A session's title in a list and, when the person asked for it, the model
+ * and effort its next job uses, on a quieter line under it.
+ */
+function SessionTitle({ session, className, children }: { session: Session; className?: string; children: React.ReactNode }) {
+  const preferences = usePreferences();
+  const backends = useBackends();
+  const label = preferences.data?.showSessionModel
+    ? sessionModelLabel(session, backends.data?.find((backend) => backend.id === (session.backendInstanceId ?? '')) ?? backends.data?.find((backend) => backend.isDefault))
+    : undefined;
+  if (!label) return <span className={cn('min-w-0 flex-1 truncate', className)}>{children}</span>;
+  return (
+    <span className="min-w-0 flex-1">
+      <span className={cn('block truncate', className)}>{children}</span>
+      <span className="text-muted block truncate text-[0.6875rem] font-normal">{label}</span>
+    </span>
+  );
+}
+
 function UnreadDot({ label = 'Unread' }: { label?: string }) {
   return <span role="img" aria-label={label} title={label} className="bg-accent size-2 shrink-0 rounded-full" />;
 }
@@ -829,7 +850,7 @@ function PinnedSessions({
                   current === session.id && 'bg-surface-2 font-medium',
                 )}
               >
-                <span className={cn('min-w-0 flex-1 truncate', unread(session, current) && 'font-medium')}>{title}</span>
+                <SessionTitle session={session} className={cn(unread(session, current) && 'font-medium')}>{title}</SessionTitle>
                 {elsewhere && (
                   <span className="text-muted max-w-24 shrink-0 truncate text-xs font-normal">{elsewhere}</span>
                 )}

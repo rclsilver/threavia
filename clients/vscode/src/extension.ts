@@ -249,6 +249,22 @@ export function activate(context: vscode.ExtensionContext): Threavia {
     void vscode.window.showInformationMessage(cores.several ? `Signed out of ${core.name}.` : 'Signed out of Threavia.');
   });
 
+  // A preference of the account, not of this editor: the Web and every
+  // other device follow it.
+  command('threavia.toggleSessionModel', async () => {
+    const core = await cores.pick('Session Model and Effort', 'Which Core?', cores.list().filter((candidate) => candidate.ready));
+    if (!core) return;
+    const show = !core.preferences.current.showSessionModel;
+    try {
+      await core.preferences.update({ showSessionModel: show });
+      void vscode.window.showInformationMessage(show
+        ? 'Session lists now show the model and effort of each session\'s next job, on every client of this account.'
+        : 'Session lists no longer show the model and effort.');
+    } catch (error) {
+      void vscode.window.showErrorMessage(`The preference was not saved: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
+
   command('threavia.refresh', async (target?: unknown) => {
     if (cores.list().length === 0) return vscode.commands.executeCommand('threavia.addCore');
     const named = cores.get(coreIdOf(target));

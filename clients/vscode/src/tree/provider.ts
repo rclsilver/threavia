@@ -4,7 +4,8 @@ import { isSnoozed, sessionsByTitle, snoozeBack, wokeFromSnooze } from '../../..
 import { ApiError } from '../api/client';
 import { hasUnreadWarning } from '../../../shared/notifications';
 import type { UpdateNotice } from '../../../shared/updates';
-import type { Monitor, Notification, Project, Repository, Session } from '../api/types';
+import { sessionModelLabel } from '../../../shared/composer';
+import type { BackendInstance, Monitor, Notification, Project, Repository, Session } from '../api/types';
 import type { Core } from '../cores/core';
 import type { Cores } from '../cores/registry';
 import { isActive } from '../presence';
@@ -74,6 +75,8 @@ class CoreCache {
   readonly monitors = new Map<string, Monitor[]>();
   readonly sessions = new Map<string, Session[]>();
   readonly repositories = new Map<string, RepositoryEntry>();
+  /** Read while the account shows each session's model, for their catalogs. */
+  backends: BackendInstance[] | undefined;
   readonly loadingRepositories = new Map<string, Promise<void>>();
   /** The Core's state when its lists were read; a change of it makes them stale. */
   state: CoreState | undefined;
@@ -186,8 +189,11 @@ export class SidebarProvider implements vscode.TreeDataProvider<Node>, vscode.Tr
     this.disposables.push(
       cores.onAttention(() => this.redraw()),
       cores.onNotifications(() => this.redraw()),
+      cores.onPreferences((core) => this.showModels(core)),
       cores.on('effect', (core, effect) => {
         if (effect.kind === 'projects') this.reload(core.id);
+        // A backend's catalog names what its sessions' next jobs use.
+        if (effect.kind === 'backends' && core.preferences.current.showSessionModel) this.showModels(core);
         if (effect.kind === 'sessions') this.invalidateSessions(core.id);
         if (effect.kind === 'repository') this.invalidateRepository(core.id, effect.sessionId);
       }),
@@ -554,6 +560,19 @@ export class SidebarProvider implements vscode.TreeDataProvider<Node>, vscode.Tr
     return item;
   }
 
+  /** Reads the backends when the session rows name their models, then redraws them. */
+  private showModels(core: Core) {
+    const cache = this.cache(core.id);
+    if (!core.preferences.current.showSessionModel) {
+      this.redraw();
+      return;
+    }
+    void core.backends().then(
+      (backends) => { cache.backends = backends; this.redraw(); },
+      () => this.redraw(),
+    );
+  }
+
   private sessionItem(node: SessionNode): vscode.TreeItem {
     const { session, coreId } = node;
     const core = this.cores.get(coreId);
@@ -580,7 +599,10 @@ export class SidebarProvider implements vscode.TreeDataProvider<Node>, vscode.Tr
     const watching = monitors.length ? `${monitors.length} monitor${monitors.length > 1 ? 's' : ''}${live ? ' active' : ' unconfirmed'}` : undefined;
     if (watching && !session.activeJobStatus) item.iconPath = new vscode.ThemeIcon('radio-tower');
     if (snoozed && state === 'idle') item.iconPath = new vscode.ThemeIcon('bell-slash', new vscode.ThemeColor('disabledForeground'));
-    item.description = [snoozed, unread && 'unread', watching, git, elsewhere].filter(Boolean).join(' · ') || undefined;
+    const model = core?.preferences.current.showSessionModel
+      ? sessionModelLabel(session, cache.backends?.find((backend) => backend.id === session.backendInstanceId) ?? cache.backends?.find((backend) => backend.isDefault))
+      : undefined;
+    item.description = [snoozed, unread && 'unread', model, watching, git, elsewhere].filter(Boolean).join(' · ') || undefined;
     item.command = {
       command: 'threavia.openSession',
       title: 'Open Session',

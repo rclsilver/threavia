@@ -38,6 +38,7 @@ export type SessionPolicy = Schemas['SessionPolicy'];
 export type KnownDirectory = Schemas['KnownDirectory'];
 export type KnownDirectoryBinding = Schemas['KnownDirectoryBinding'];
 export type BackendInstance = Schemas['BackendInstance'];
+export type Preferences = Schemas['Preferences'];
 export type BackendQuotas = Schemas['BackendQuotas'];
 export type Condition = Schemas['Condition'];
 export type Handoff = Schemas['Handoff'];

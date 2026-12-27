@@ -86,6 +86,7 @@ const (
 	TypeProjectDeleted        Type = "project.deleted"
 	TypeDirectoryChanged      Type = "directory.changed"
 	TypeBackendDefaultChanged Type = "backend.default_changed"
+	TypePreferencesChanged    Type = "preferences.changed"
 	TypeControlAccessChanged  Type = "control_access.changed"
 	// TypeInstructionsUpdated says that the global or a backend's instructions
 	// changed. A project's are announced as project.updated, since its agent
@@ -114,6 +115,7 @@ var persistentTypes = map[Type]bool{
 	TypeScheduleUpdated:         true,
 	TypeScheduleDeleted:         true,
 	TypeBackendDefaultChanged:   true,
+	TypePreferencesChanged:      true,
 	TypeDirectoryChanged:        true,
 	TypeSessionCreated:          true,
 	TypeSessionRenamed:          true,

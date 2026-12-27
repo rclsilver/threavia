@@ -10,6 +10,7 @@ import { sortNotifications } from '../../../../clients/shared/notifications';
 import { updateNotices, type UpdateNotice, type UpdatesReport } from '../../../../clients/shared/updates';
 import type {
   Notification,
+  Preferences,
   Artifact,
   AuditEntry,
   BackendInstance,
@@ -227,6 +228,30 @@ export function useUpdateNotices(): { notices: UpdateNotice[]; dismiss: (id: str
     });
   }, []);
   return { notices, dismiss };
+}
+
+// --------------------------------------------------------------- preferences
+
+/** How Threavia looks to this person, on every client and device. */
+export function usePreferences() {
+  return useQuery({
+    queryKey: keys.preferences(),
+    queryFn: () => api.get<Preferences>('/api/v1/me/preferences'),
+    staleTime: Infinity,
+  });
+}
+
+/** Changes the preferences named; the stream tells the other clients. */
+export function useUpdatePreferences() {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Partial<Preferences>) => api.patch<Preferences>('/api/v1/me/preferences', patch),
+    onMutate: (patch) => {
+      queries.setQueryData<Preferences>(keys.preferences(), (current) => current && { ...current, ...patch });
+    },
+    onSuccess: (preferences) => queries.setQueryData(keys.preferences(), preferences),
+    onError: () => void queries.invalidateQueries({ queryKey: keys.preferences() }),
+  });
 }
 
 export function useSetDefaultBackend() {

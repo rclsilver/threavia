@@ -67,6 +67,7 @@ func registered(t *testing.T) []string {
 	h.registerJobs(mux)
 	h.registerAttention(mux)
 	h.registerNotifications(mux)
+	h.registerPreferences(mux)
 	h.registerKnowledge(mux)
 	h.registerPolicy(mux)
 	h.registerArtifacts(mux)

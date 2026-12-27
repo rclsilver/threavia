@@ -97,6 +97,11 @@ pinned global decisions are read by agents in all your projects on that Core.
   release, or one of your backends is older than Core, it says so once and
   lists it at the top of **Notifications** until it is done; the backend's row
   in **Backends** reads *update needed*. See `docs/updates.md`.
+- **Model and effort in the session list.** Off by default. **Show or Hide
+  the Model and Effort of Sessions**, in the sidebar's `…` menu, adds to each
+  session's row the model and effort its next job uses. It is a preference of
+  your account on the Core, shared with the Web (Settings → Appearance) and
+  every device.
 - **Status bar.** `$(inbox) N` while something waits, on every Core together;
   click it to see what. `$(bell-dot) N` beside it counts unread agent
   notifications, on a warning background when one of them is a WARNING.

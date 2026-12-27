@@ -9,6 +9,7 @@ import { CoreAuth, type Callbacks } from '../auth/core';
 import { Connection } from '../connection';
 import { NotificationStore } from '../notifications/store';
 import { UpdateStore } from '../notifications/updates';
+import { PreferenceStore } from '../preferences';
 import { Artifacts } from '../conversation/artifacts';
 import { RepositoryMonitor } from '../conversation/repository';
 import type { VirtualDocuments } from '../diff/documents';
@@ -40,6 +41,7 @@ export class Core implements vscode.Disposable {
   readonly attention: AttentionStore;
   readonly notifications: NotificationStore;
   readonly updates: UpdateStore;
+  readonly preferences: PreferenceStore;
   readonly answers: Answers;
   readonly presence: Presence;
   readonly connection: Connection;
@@ -70,6 +72,7 @@ export class Core implements vscode.Disposable {
     });
     this.attention = new AttentionStore(this.client, this.bus);
     this.notifications = new NotificationStore(this.client, this.bus);
+    this.preferences = new PreferenceStore(this.client, this.bus);
     const { version } = (context.extension?.packageJSON ?? {}) as { version?: string };
     this.updates = new UpdateStore(this.client, this.bus, version ?? '');
     this.answers = new Answers(this.client, this.attention);
@@ -95,9 +98,11 @@ export class Core implements vscode.Disposable {
       this.connection.onDidChange((state) => {
         if (state === 'ready') {
           void this.notifications.refresh();
+          void this.preferences.refresh();
           this.updates.start();
         } else {
           this.notifications.reset();
+          this.preferences.reset();
           this.updates.reset();
         }
       }),
@@ -163,6 +168,7 @@ export class Core implements vscode.Disposable {
     this.attention.dispose();
     this.notifications.dispose();
     this.updates.dispose();
+    this.preferences.dispose();
     this.auth.dispose();
   }
 }

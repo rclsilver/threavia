@@ -6,7 +6,7 @@ import { isActive, presenceSentWithStream } from '@/lib/presence';
 
 import { authorizedFetch, CHANNEL } from './client';
 import { keys } from './keys';
-import { payloadOf, type Event, type Job, type Snapshot } from './types';
+import { payloadOf, type Event, type Job, type Preferences, type Snapshot } from './types';
 
 // Core sends a keepalive every 20 seconds, even when no Job is running.
 const SILENCE_LIMIT = 45_000;
@@ -457,6 +457,13 @@ export class EventStream {
         break;
       case 'backend.quotas_updated':
       case 'backend.models_updated':
+      case 'preferences.changed': {
+        // The whole preferences travel with the event: no need to ask again.
+        const preferences = event.payload as Preferences | undefined;
+        if (preferences && typeof preferences === 'object') this.queries.setQueryData(keys.preferences(), preferences);
+        else void this.invalidate({ queryKey: keys.preferences() });
+        break;
+      }
       case 'backend.default_changed':
         void this.invalidate({ queryKey: keys.backends() });
         break;

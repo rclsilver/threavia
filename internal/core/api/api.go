@@ -101,6 +101,7 @@ func NewRouter(opts Options) http.Handler {
 	h.registerJobs(mux)
 	h.registerAttention(mux)
 	h.registerNotifications(mux)
+	h.registerPreferences(mux)
 	h.registerKnowledge(mux)
 	h.registerPolicy(mux)
 	h.registerArtifacts(mux)

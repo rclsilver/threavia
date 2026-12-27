@@ -53,7 +53,15 @@ const state = {
   pushSubscriptions: clone(data.pushConfig.subscriptions) as Json[],
   notifications: clone(data.notifications) as Json[],
   files: {} as Record<string, Blob>,
+  preferences: { showSessionModel: false },
 };
+
+/** A listed Session names the backend of its latest Run, as Core's do. */
+function withBackend(session: Json): Json {
+  const runs = state.timelines[text(session.id)]?.runs ?? [];
+  const latest = runs.at(-1);
+  return latest?.backendInstanceId ? { ...session, backendInstanceId: latest.backendInstanceId } : session;
+}
 
 let sequence = 9000;
 const nowIso = () => new Date().toISOString();
@@ -633,7 +641,14 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/v1\/me\/pinned-sessions$/, () =>
     list(state.sessions
       .filter((session) => session.pinnedAt && session.status === 'ACTIVE')
-      .sort((a, b) => String(a.pinnedAt).localeCompare(String(b.pinnedAt))))],
+      .sort((a, b) => String(a.pinnedAt).localeCompare(String(b.pinnedAt)))
+      .map(withBackend))],
+  ['GET', /^\/api\/v1\/me\/preferences$/, () => state.preferences],
+  ['PATCH', /^\/api\/v1\/me\/preferences$/, (_m, body) => {
+    if (typeof body.showSessionModel === 'boolean') state.preferences.showSessionModel = body.showSessionModel;
+    emitLifecycle('preferences.changed', undefined, { ...state.preferences });
+    return state.preferences;
+  }],
   ['GET', /^\/api\/v1\/me\/clients$/, () => list(data.clients)],
   ['GET', /^\/api\/v1\/me\/push$/, () => ({ publicKey: data.pushConfig.publicKey, subscriptions: state.pushSubscriptions })],
   ['POST', /^\/api\/v1\/me\/push\/subscriptions$/, () => { throw unavailable('Notifications'); }],
@@ -707,7 +722,8 @@ const routes: [string, RegExp, Handler][] = [
     list(
       state.sessions
         .filter((session) => session.projectId === m[1] && (query.get('includeArchived') === 'true' || session.status !== 'ARCHIVED'))
-        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
+        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+        .map(withBackend),
     )],
   ['GET', /^\/api\/v1\/projects\/([^/]+)\/directories$/, (m) => list(state.directories.filter((entry) => entry.projectId === m[1] || !entry.projectId))],
   ['POST', /^\/api\/v1\/projects\/([^/]+)\/directories$/, (m, body) => createDirectory(body, m[1])],

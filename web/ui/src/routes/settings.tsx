@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, BookText, ChevronRight, Copy, KeyRound, Monitor, Moon, Server, ShieldCheck, Sun, Trash2, type LucideIcon } from 'lucide-react';
 import { useCallback, useState } from 'react';
 
-import { useBackends, useClaimBackend, useIssueBackendToken, useMe, useProjects, useRevokeBackend, useSetDefaultBackend, useUpdates } from '@/api/queries';
+import { useBackends, useClaimBackend, useIssueBackendToken, useMe, useProjects, useRevokeBackend, useSetDefaultBackend, useUpdatePreferences, usePreferences, useUpdates } from '@/api/queries';
 import { backendUpdate } from '../../../../clients/shared/updates';
 import type { BackendInstance } from '@/api/types';
 import { NotificationsPane } from '@/components/notifications-pane';
@@ -203,6 +203,8 @@ function DirectorySettings() {
 function AppearancePane() {
   const [wide, setWide] = useWideLayout();
   const [theme, setTheme] = useTheme();
+  const preferences = usePreferences();
+  const updatePreferences = useUpdatePreferences();
   return (
     <ul className="border-border divide-border divide-y rounded-(--radius-card) border">
       <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4">
@@ -241,6 +243,20 @@ function AppearancePane() {
           a wide screen loses the eye on the way back to the left margin. Turn this on and nothing is
           held back.
         </p>
+      </li>
+      <li className="p-4">
+        <CheckboxField
+          checked={preferences.data?.showSessionModel ?? false}
+          disabled={!preferences.data}
+          onCheckedChange={(showSessionModel) => updatePreferences.mutate({ showSessionModel })}
+        >
+          <span className="text-text font-medium">Show the model and effort in the session lists</span>
+        </CheckboxField>
+        <p className="text-muted mt-1 pl-6 text-sm">
+          Under each session, the model and effort its next job uses. Saved for your account: it
+          applies to the Web and to VS Code, on every device.
+        </p>
+        <ActionError error={updatePreferences.error} outcome="The preference was not saved" />
       </li>
     </ul>
   );

@@ -269,3 +269,23 @@ export function modelPill(catalog: ModelCatalog | undefined, model: string, effo
   const defaultEffort = (model ? selected?.defaultEffort : catalog?.defaultEffort || selected?.defaultEffort) || undefined;
   return { name, effort: effort || defaultEffort, unavailable, efforts: selected?.efforts ?? [], defaultModel, defaultEffort };
 }
+
+/**
+ * What a session list says about a session's model: the model and effort its
+ * next job uses on the backend it runs on, as the composer's pill says them.
+ * Nothing when the backend does not offer a choice and the session made none.
+ */
+export function sessionModelLabel(
+  session: { model?: string; effort?: string },
+  backend: { features?: string[]; modelCatalog?: ModelCatalog } | undefined,
+): string | undefined {
+  const model = session.model || '';
+  const effort = session.effort || '';
+  if (!backend?.features?.includes('MODEL_SELECTION') || !backend.modelCatalog) {
+    if (!model) return undefined;
+    return effort ? `${model} · ${effort}` : model;
+  }
+  const shown = modelPill(backend.modelCatalog, model, effort);
+  if (!model && !backend.modelCatalog.defaultModel) return shown.effort;
+  return shown.effort ? `${shown.name} · ${shown.effort}` : shown.name;
+}
