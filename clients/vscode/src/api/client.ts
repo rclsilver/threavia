@@ -1,5 +1,6 @@
 import { mediaType } from '../../../shared/media';
 import { projectsByName } from '../../../shared/sessions';
+import type { UpdatesReport } from '../../../shared/updates';
 import type {
   Artifact,
   Monitor,
@@ -289,6 +290,11 @@ export class CoreClient {
   }
 
   /** What agents told the person and is still unread, WARNING first. */
+  /** What should be updated; an older Core answers 404, which the caller ignores. */
+  async updates(): Promise<UpdatesReport> {
+    return this.get<UpdatesReport>('/api/v1/updates');
+  }
+
   async notifications(): Promise<Notification[]> {
     return (await this.get<List<Notification>>('/api/v1/me/notifications?unread=true')).items;
   }

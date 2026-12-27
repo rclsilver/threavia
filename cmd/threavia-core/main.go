@@ -35,6 +35,7 @@ import (
 	"github.com/rclsilver/threavia/internal/core/storage/postgres"
 	"github.com/rclsilver/threavia/internal/core/storage/s3"
 	"github.com/rclsilver/threavia/internal/core/telemetry"
+	"github.com/rclsilver/threavia/internal/core/updates"
 	"github.com/rclsilver/threavia/internal/logging"
 	"github.com/rclsilver/threavia/web"
 )
@@ -183,6 +184,10 @@ func run() error {
 		WebUI:         webUI,
 		AllowedHosts:  cfg.HTTP.AllowedHosts,
 		PublicURL:     cfg.HTTP.PublicURL,
+		Updates: updates.New(version, updates.Options{
+			Enabled: cfg.Updates.Enabled, Repository: cfg.Updates.Repository,
+			APIURL: cfg.Updates.APIURL, Interval: cfg.Updates.Interval,
+		}),
 	})
 	var metricsServer *http.Server
 	if cfg.Metrics.Enabled {

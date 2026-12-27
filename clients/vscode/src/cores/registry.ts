@@ -199,6 +199,10 @@ export class Cores implements vscode.Disposable {
     core.notifications.onChange(() => {
       for (const listener of this.notificationListeners) listener(core);
     });
+    // What should be updated is listed with them.
+    core.updates.onChange(() => {
+      for (const listener of this.notificationListeners) listener(core);
+    });
     core.connection.onDidChange(() => {
       this.changed.fire(core);
       void this.publishContext();

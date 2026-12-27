@@ -59,6 +59,14 @@ service:
   grpcPort: 9090
   annotations: {}
 
+# Whether Core asks GitHub for the latest release, to say when it, a backend
+# or the VS Code extension should be updated (docs/updates.md). Only the
+# public releases API is read, at most once per interval.
+updates:
+  enabled: true
+  repository: ""  # default rclsilver/threavia
+  interval: ""    # default 6h
+
 metrics:
   enabled: false
   port: 9091

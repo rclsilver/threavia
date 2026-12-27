@@ -2229,6 +2229,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What lags behind and should be updated
+         * @description Core compared with the latest GitHub release of its repository, and
+         *     each of the caller's backends compared with Core. Clients compare
+         *     their own version with core.version. GitHub is asked only when a
+         *     client calls this, at most once per configured interval for the
+         *     release; the place of a backend's revision is kept once known.
+         *
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The update status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Updates"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/backends/{backendId}": {
         parameters: {
             query?: never;
@@ -7473,6 +7517,43 @@ export interface components {
             /** Format: date-time */
             observedAt: string;
         };
+        /**
+         * @description Where a component stands against its reference. CURRENT is the same
+         *     version or commit, OUTDATED is older and should be updated, NEWER is
+         *     ahead (a build from master), UNKNOWN cannot be placed (a development
+         *     build, a commit GitHub does not know, or GitHub out of reach).
+         *
+         * @enum {string}
+         */
+        UpdateStatus: "CURRENT" | "OUTDATED" | "NEWER" | "UNKNOWN";
+        Updates: {
+            core: {
+                /** @description The version this Core runs. */
+                version: string;
+                status: components["schemas"]["UpdateStatus"];
+                /** @description The latest release; absent until GitHub has answered, or when the check is disabled. */
+                latest?: {
+                    version: string;
+                    /** @description Its release notes. */
+                    url?: string;
+                    /** Format: date-time */
+                    publishedAt?: string;
+                };
+                /** Format: date-time */
+                checkedAt?: string;
+                /** @description Why the last check failed. */
+                error?: string;
+            };
+            /** @description The caller's backends that have connected at least once. */
+            backends: {
+                backendInstanceId: components["schemas"]["UUID"];
+                name: string;
+                version?: string;
+                status: components["schemas"]["UpdateStatus"];
+                /** @description The version it is compared with, which is Core's. */
+                target?: string;
+            }[];
+        };
         /** @description An autonomous remote execution participant. It belongs to a User, not to a Project. */
         BackendInstance: {
             /** @description The caller's default backend across their projects and clients on this Core; absent means false. */
@@ -7481,6 +7562,8 @@ export interface components {
             /** @description Absent while the instance is UNCLAIMED. */
             ownerId?: string;
             name: string;
+            /** @description The version reported on the last connection, X.Y.Z for a release build or a short commit for a build from source. */
+            version?: string;
             /** @description Provider identifier announced in Hello, such as claude or codex. Empty before the first connection; clients must handle unknown providers. */
             backend?: string;
             modelCatalog?: components["schemas"]["ModelCatalog"];

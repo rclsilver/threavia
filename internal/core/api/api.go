@@ -25,6 +25,7 @@ import (
 	"github.com/rclsilver/threavia/internal/core/domain"
 	"github.com/rclsilver/threavia/internal/core/events"
 	"github.com/rclsilver/threavia/internal/core/service"
+	"github.com/rclsilver/threavia/internal/core/updates"
 )
 
 // maxRequestBytes bounds a JSON request body. Large content belongs in an
@@ -52,6 +53,8 @@ type Options struct {
 	// slash. Empty derives it from each request, which is right unless a
 	// proxy rewrites the Host header.
 	PublicURL string
+	// Updates checks for newer releases; nil never asks GitHub.
+	Updates *updates.Checker
 }
 
 type handler struct {
@@ -70,6 +73,7 @@ type handler struct {
 	endpoints map[string]func(http.ResponseWriter, *http.Request, auth.Identity)
 	// publicBase is Options.PublicURL.
 	publicBase string
+	updates    *updates.Checker
 }
 
 // NewRouter builds the Core HTTP handler.
@@ -83,6 +87,7 @@ func NewRouter(opts Options) http.Handler {
 		logger:  opts.Logger,
 
 		publicBase: strings.TrimSuffix(opts.PublicURL, "/"),
+		updates:    opts.Updates,
 	}
 
 	mux := http.NewServeMux()
@@ -90,6 +95,7 @@ func NewRouter(opts Options) http.Handler {
 	h.registerRegistration(mux)
 	h.registerProjects(mux)
 	h.registerBackends(mux)
+	h.registerUpdates(mux)
 	h.registerSessions(mux)
 	h.registerReviews(mux)
 	h.registerJobs(mux)

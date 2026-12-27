@@ -8,6 +8,7 @@ import { AttentionStore } from '../attention/store';
 import { CoreAuth, type Callbacks } from '../auth/core';
 import { Connection } from '../connection';
 import { NotificationStore } from '../notifications/store';
+import { UpdateStore } from '../notifications/updates';
 import { Artifacts } from '../conversation/artifacts';
 import { RepositoryMonitor } from '../conversation/repository';
 import type { VirtualDocuments } from '../diff/documents';
@@ -38,6 +39,7 @@ export class Core implements vscode.Disposable {
   readonly client: CoreClient;
   readonly attention: AttentionStore;
   readonly notifications: NotificationStore;
+  readonly updates: UpdateStore;
   readonly answers: Answers;
   readonly presence: Presence;
   readonly connection: Connection;
@@ -68,6 +70,8 @@ export class Core implements vscode.Disposable {
     });
     this.attention = new AttentionStore(this.client, this.bus);
     this.notifications = new NotificationStore(this.client, this.bus);
+    const { version } = (context.extension?.packageJSON ?? {}) as { version?: string };
+    this.updates = new UpdateStore(this.client, this.bus, version ?? '');
     this.answers = new Answers(this.client, this.attention);
     this.presence = new Presence(this.client);
     this.connection = new Connection(
@@ -89,8 +93,13 @@ export class Core implements vscode.Disposable {
       // Read once signed in and again when the stream comes back; forgotten
       // otherwise, as what waits is.
       this.connection.onDidChange((state) => {
-        if (state === 'ready') void this.notifications.refresh();
-        else this.notifications.reset();
+        if (state === 'ready') {
+          void this.notifications.refresh();
+          this.updates.start();
+        } else {
+          this.notifications.reset();
+          this.updates.reset();
+        }
       }),
       this.bus.on('connection', (up) => { if (up) this.notifications.schedule(); }),
     );
@@ -153,6 +162,7 @@ export class Core implements vscode.Disposable {
     this.presence.dispose();
     this.attention.dispose();
     this.notifications.dispose();
+    this.updates.dispose();
     this.auth.dispose();
   }
 }

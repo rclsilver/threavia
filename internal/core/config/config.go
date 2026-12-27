@@ -48,6 +48,7 @@ type Config struct {
 	Backend  BackendConfig
 	Metrics  MetricsConfig
 	Control  ControlConfig
+	Updates  UpdatesConfig
 }
 
 // ControlConfig optionally initializes one insert-only MCP machine access.
@@ -56,6 +57,16 @@ type ControlConfig struct {
 	BootstrapTokenFile string
 	BootstrapOwner     string
 	BootstrapScopes    []string
+}
+
+// UpdatesConfig controls the check for newer releases. Core asks the GitHub
+// releases of Repository at most once per Interval, and only when a client
+// asks; nothing about this installation is sent.
+type UpdatesConfig struct {
+	Enabled    bool
+	Repository string
+	APIURL     string
+	Interval   time.Duration
 }
 
 // MetricsConfig controls the dedicated, unauthenticated management listener.
@@ -147,6 +158,7 @@ func Default() Config {
 		},
 		Postgres: postgres.DefaultConfig(),
 		Metrics:  MetricsConfig{Addr: "127.0.0.1:9091"},
+		Updates:  UpdatesConfig{Enabled: true, Repository: "rclsilver/threavia", APIURL: "https://api.github.com", Interval: 6 * time.Hour},
 		S3:       s3.DefaultConfig(),
 		Skills:   skills.DefaultLimits(),
 		Auth: auth.Config{
@@ -170,6 +182,10 @@ func Load() (Config, error) {
 	cfg.Log.Format = l.String("LOG_FORMAT", cfg.Log.Format)
 	cfg.Metrics.Enabled = l.Bool("METRICS_ENABLED", cfg.Metrics.Enabled)
 	cfg.Metrics.Addr = l.String("METRICS_ADDR", cfg.Metrics.Addr)
+	cfg.Updates.Enabled = l.Bool("UPDATES_ENABLED", cfg.Updates.Enabled)
+	cfg.Updates.Repository = l.String("UPDATES_REPOSITORY", cfg.Updates.Repository)
+	cfg.Updates.APIURL = l.String("UPDATES_API_URL", cfg.Updates.APIURL)
+	cfg.Updates.Interval = l.Duration("UPDATES_INTERVAL", cfg.Updates.Interval)
 
 	// The authentication mode decides where the client API listens when no
 	// address is named, so it is read first. Without authentication it stays

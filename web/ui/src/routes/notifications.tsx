@@ -1,7 +1,8 @@
 import { useNavigate } from '@tanstack/react-router';
-import { AlertTriangle, BellOff, Info } from 'lucide-react';
+import { AlertTriangle, ArrowUpCircle, BellOff, ExternalLink, Info } from 'lucide-react';
 
-import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from '@/api/queries';
+import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useUpdateNotices } from '@/api/queries';
+import type { UpdateNotice } from '../../../../clients/shared/updates';
 import type { Notification } from '@/api/types';
 import { ActionError } from '@/components/ui/action-error';
 import { Badge } from '@/components/ui/badge';
@@ -48,6 +49,8 @@ export function NotificationsView() {
       )}
       <ActionError error={markAll.error} outcome="The notifications were not dismissed" />
 
+      <UpdateNotices />
+
       {notifications.isSuccess && list.length === 0 && (
         <div className="text-muted flex items-center gap-2 text-sm">
           <BellOff className="size-4" />
@@ -61,6 +64,47 @@ export function NotificationsView() {
         ))}
       </ul>
     </div>
+  );
+}
+
+/**
+ * What should be updated: Core, a backend, or this page. Not an agent's
+ * notification, so it is not read on other devices: dismissing one hides it
+ * in this browser until the next version.
+ */
+function UpdateNotices() {
+  const { notices, dismiss } = useUpdateNotices();
+  if (notices.length === 0) return null;
+  return (
+    <section aria-labelledby="updates-heading" className="space-y-3">
+      <h2 id="updates-heading" className="text-muted text-xs font-medium tracking-wide uppercase">Updates</h2>
+      <ul className="space-y-3">
+        {notices.map((notice) => <UpdateItem key={notice.id} notice={notice} onDismiss={() => dismiss(notice.id)} />)}
+      </ul>
+    </section>
+  );
+}
+
+function UpdateItem({ notice, onDismiss }: { notice: UpdateNotice; onDismiss: () => void }) {
+  return (
+    <li className="border-accent/50 bg-accent/5 space-y-2 rounded-lg border p-3">
+      <div className="flex items-start gap-2">
+        <ArrowUpCircle className="text-accent mt-0.5 size-4 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold break-words">{notice.title}</p>
+          <p className="text-muted mt-1 text-sm break-words">{notice.detail}</p>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={onDismiss}>Dismiss</Button>
+        {notice.kind === 'web' && <Button size="sm" onClick={() => window.location.reload()}>Reload</Button>}
+        {notice.url && (
+          <Button size="sm" asChild>
+            <a href={notice.url} target="_blank" rel="noreferrer">Release notes <ExternalLink className="size-3.5" /></a>
+          </Button>
+        )}
+      </div>
+    </li>
   );
 }
 

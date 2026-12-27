@@ -61,6 +61,7 @@ func registered(t *testing.T) []string {
 	h.registerRegistration(mux)
 	h.registerProjects(mux)
 	h.registerBackends(mux)
+	h.registerUpdates(mux)
 	h.registerSessions(mux)
 	h.registerReviews(mux)
 	h.registerJobs(mux)

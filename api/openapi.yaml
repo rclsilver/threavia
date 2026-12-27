@@ -1035,6 +1035,23 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/BackendInstance" }
 
+  /api/v1/updates:
+    get:
+      tags: [backends]
+      summary: What lags behind and should be updated
+      description: |
+        Core compared with the latest GitHub release of its repository, and
+        each of the caller's backends compared with Core. Clients compare
+        their own version with core.version. GitHub is asked only when a
+        client calls this, at most once per configured interval for the
+        release; the place of a backend's revision is kept once known.
+      responses:
+        "200":
+          description: The update status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Updates" }
+
   /api/v1/backends/{backendId}:
     parameters:
       - $ref: "#/components/parameters/BackendID"
@@ -4551,6 +4568,54 @@ components:
         message: { type: string }
         observedAt: { type: string, format: date-time }
 
+    UpdateStatus:
+      type: string
+      description: |
+        Where a component stands against its reference. CURRENT is the same
+        version or commit, OUTDATED is older and should be updated, NEWER is
+        ahead (a build from master), UNKNOWN cannot be placed (a development
+        build, a commit GitHub does not know, or GitHub out of reach).
+      enum: [CURRENT, OUTDATED, NEWER, UNKNOWN]
+    Updates:
+      type: object
+      required: [core, backends]
+      properties:
+        core:
+          type: object
+          required: [version, status]
+          properties:
+            version:
+              type: string
+              description: The version this Core runs.
+            status: { $ref: "#/components/schemas/UpdateStatus" }
+            latest:
+              type: object
+              description: The latest release; absent until GitHub has answered, or when the check is disabled.
+              required: [version]
+              properties:
+                version: { type: string }
+                url:
+                  type: string
+                  description: Its release notes.
+                publishedAt: { type: string, format: date-time }
+            checkedAt: { type: string, format: date-time }
+            error:
+              type: string
+              description: Why the last check failed.
+        backends:
+          type: array
+          description: The caller's backends that have connected at least once.
+          items:
+            type: object
+            required: [backendInstanceId, name, status]
+            properties:
+              backendInstanceId: { $ref: "#/components/schemas/UUID" }
+              name: { type: string }
+              version: { type: string }
+              status: { $ref: "#/components/schemas/UpdateStatus" }
+              target:
+                type: string
+                description: The version it is compared with, which is Core's.
     BackendInstance:
       type: object
       description: An autonomous remote execution participant. It belongs to a User, not to a Project.
@@ -4564,6 +4629,9 @@ components:
           type: string
           description: Absent while the instance is UNCLAIMED.
         name: { type: string }
+        version:
+          type: string
+          description: The version reported on the last connection, X.Y.Z for a release build or a short commit for a build from source.
         backend:
           type: string
           description: Provider identifier announced in Hello, such as claude or codex. Empty before the first connection; clients must handle unknown providers.

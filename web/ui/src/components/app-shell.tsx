@@ -43,6 +43,7 @@ import { SessionMenu } from '@/components/session-actions';
 import {
   useAttention,
   useNotifications,
+  useUpdateNotices,
   useBackends,
   useCreateProject,
   useMe,
@@ -170,7 +171,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const attention = useAttention();
   const notifications = useNotifications();
   const unreadNotifications = notifications.data ?? [];
-  const notified = { count: unreadNotifications.length, warning: hasUnreadWarning(unreadNotifications) };
+  // What should be updated counts with them: it is in the same list.
+  const { notices: updates } = useUpdateNotices();
+  const notified = { count: unreadNotifications.length + updates.length, warning: hasUnreadWarning(unreadNotifications) };
   const waiting = new Map<string, 'validation' | 'input'>();
   for (const request of attention.data?.userInputs ?? []) waiting.set(request.scope.sessionId, 'input');
   // A permission outranks a question: it is the one blocking a tool call.

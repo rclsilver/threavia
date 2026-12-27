@@ -1,5 +1,6 @@
 /** Query keys, in one place so an invalidation cannot miss a view by typo. */
 export const keys = {
+  updates: () => ['updates'] as const,
   projects: (includeArchived = false) => ['projects', { includeArchived }] as const,
   project: (projectId: string) => ['project', projectId] as const,
   sessions: (projectId: string, includeArchived = false) =>

@@ -131,10 +131,13 @@ type BackendWait struct {
 type BackendInstance struct {
 	ID BackendInstanceID `json:"id"`
 	// OwnerID is nil while the instance is UNCLAIMED.
-	OwnerID           *UserID                  `json:"ownerId,omitempty"`
-	Name              string                   `json:"name"`
-	IsDefault         bool                     `json:"isDefault,omitempty"`
-	Backend           string                   `json:"backend,omitempty"`
+	OwnerID   *UserID `json:"ownerId,omitempty"`
+	Name      string  `json:"name"`
+	IsDefault bool    `json:"isDefault,omitempty"`
+	Backend   string  `json:"backend,omitempty"`
+	// Version is what the backend reported on its last connection: X.Y.Z
+	// for a release build, a short commit for a build from source.
+	Version           string                   `json:"version,omitempty"`
 	Quotas            *quotas.Status           `json:"quotas,omitempty"`
 	OwnershipStatus   BackendOwnershipStatus   `json:"ownershipStatus"`
 	OperationalStatus BackendOperationalStatus `json:"operationalStatus"`

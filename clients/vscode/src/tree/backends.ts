@@ -4,6 +4,7 @@ import type { Cores } from '../cores/registry';
 import { backendTooltip, quotaLabel, quotaReset, quotaSummary, quotaText } from '../conversation/backend';
 import { humanise } from '../conversation/format';
 import { providerIcon } from '../conversation/provider-icon';
+import { backendUpdate } from '../../../shared/updates';
 
 type Node = { type: 'core'; coreId: string } | { type: 'backend'; backend: BackendInstance; coreId: string }
   | { type: 'quota'; quota: BackendQuota } | { type: 'message'; text: string; details?: string };
@@ -19,6 +20,8 @@ export class BackendsView implements vscode.TreeDataProvider<Node>, vscode.Dispo
       cores.onDidChange(() => this.changed.fire(undefined)),
       cores.on('effect', (_core, effect) => { if (effect.kind === 'backends') this.changed.fire(undefined); }),
       cores.on('connection', () => this.changed.fire(undefined)),
+      // A backend's row says when it should be updated.
+      cores.onNotifications(() => this.changed.fire(undefined)),
     );
   }
   reload() {
@@ -66,8 +69,9 @@ export class BackendsView implements vscode.TreeDataProvider<Node>, vscode.Dispo
       item.id = `backend/${node.coreId}/${node.backend.id}`;
       item.contextValue = node.backend.isDefault ? 'backend.default' : 'backend';
       item.iconPath = providerIcon(node.backend.backend);
-      item.description = `${node.backend.isDefault ? 'default · ' : ''}${humanise(node.backend.operationalStatus)}`;
-      item.tooltip = backendTooltip(node.backend);
+      const update = backendUpdate(this.cores.get(node.coreId)?.updates.raw, node.backend.id);
+      item.description = `${node.backend.isDefault ? 'default · ' : ''}${humanise(node.backend.operationalStatus)}${update ? ' · update needed' : ''}`;
+      item.tooltip = [backendTooltip(node.backend), update?.detail].filter(Boolean).join('\n\n');
       return item;
     }
     if (node.type === 'quota') {

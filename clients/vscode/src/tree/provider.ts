@@ -3,6 +3,7 @@ import { isSnoozed, sessionsByTitle, snoozeBack, wokeFromSnooze } from '../../..
 
 import { ApiError } from '../api/client';
 import { hasUnreadWarning } from '../../../shared/notifications';
+import type { UpdateNotice } from '../../../shared/updates';
 import type { Monitor, Notification, Project, Repository, Session } from '../api/types';
 import type { Core } from '../cores/core';
 import type { Cores } from '../cores/registry';
@@ -41,6 +42,7 @@ export type Node =
   | { type: 'request'; coreId: string; item: WaitingItem }
   | { type: 'notifications'; coreId: string }
   | { type: 'notification'; coreId: string; notification: Notification }
+  | { type: 'update'; coreId: string; notice: UpdateNotice }
   | { type: 'pinned'; coreId: string }
   | { type: 'project'; coreId: string; project: Project }
   | { type: 'session'; coreId: string; session: Session; under: 'pinned' | 'project' }
@@ -350,8 +352,9 @@ export class SidebarProvider implements vscode.TreeDataProvider<Node>, vscode.Tr
   private notificationChildren(core: Core): Node[] {
     const parent = this.cache(core.id).notifications;
     const list = core.notifications.current;
-    if (list.length === 0) return [{ type: 'message', text: 'Nothing from your agents.', parent }];
-    return list.map((notification): Node => ({ type: 'notification', coreId: core.id, notification }));
+    const updates = core.updates.current.map((notice): Node => ({ type: 'update', coreId: core.id, notice }));
+    if (list.length === 0 && updates.length === 0) return [{ type: 'message', text: 'Nothing from your agents.', parent }];
+    return [...updates, ...list.map((notification): Node => ({ type: 'notification', coreId: core.id, notification }))];
   }
 
   private async loadMonitors(core: Core, projectId: string) {
@@ -425,6 +428,7 @@ export class SidebarProvider implements vscode.TreeDataProvider<Node>, vscode.Tr
       case 'request':
         return cache.waiting;
       case 'notification':
+      case 'update':
         return cache.notifications;
       case 'session': {
         if (node.under === 'pinned') return cache.pinnedNode;
@@ -446,6 +450,8 @@ export class SidebarProvider implements vscode.TreeDataProvider<Node>, vscode.Tr
         return this.notificationsItem(node.coreId);
       case 'notification':
         return notificationItem(node);
+      case 'update':
+        return updateItem(node);
       case 'pinned': {
         const item = new vscode.TreeItem('Pinned', vscode.TreeItemCollapsibleState.Expanded);
         item.id = `${node.coreId}:pinned`;
@@ -495,14 +501,19 @@ export class SidebarProvider implements vscode.TreeDataProvider<Node>, vscode.Tr
   /** Quiet when nothing is unread; loud as soon as one of them is a warning. */
   private notificationsItem(coreId: string): vscode.TreeItem {
     const list = this.cores.get(coreId)?.notifications.current ?? [];
+    const updates = this.cores.get(coreId)?.updates.current.length ?? 0;
     const warning = hasUnreadWarning(list);
+    const count = list.length + updates;
     const item = new vscode.TreeItem(
       'Notifications',
-      list.length > 0 ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed,
+      count > 0 ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed,
     );
     item.id = `${coreId}:notifications`;
-    item.description = list.length > 0 ? String(list.length) : undefined;
-    item.tooltip = list.length > 0 ? `${list.length} unread${warning ? ', with a warning' : ''}` : 'Nothing from your agents';
+    item.description = count > 0 ? String(count) : undefined;
+    item.tooltip = [
+      list.length > 0 ? `${list.length} unread${warning ? ', with a warning' : ''}` : 'Nothing from your agents',
+      updates > 0 && `${updates} ${updates === 1 ? 'update' : 'updates'} to make`,
+    ].filter(Boolean).join('\n');
     item.contextValue = list.length > 0 ? 'notifications.unread' : 'notifications';
     item.iconPath = warning
       ? new vscode.ThemeIcon('bell-dot', new vscode.ThemeColor('list.warningForeground'))
@@ -689,6 +700,20 @@ function requestItem(node: RequestNode): vscode.TreeItem {
 }
 
 /** A notification: clicking it joins its conversation, which reads it. */
+/** What should be updated, with the way to do it when VS Code can open it. */
+function updateItem(node: Extract<Node, { type: 'update' }>): vscode.TreeItem {
+  const { notice } = node;
+  const item = new vscode.TreeItem(notice.title, vscode.TreeItemCollapsibleState.None);
+  item.id = `${node.coreId}:update:${notice.id}`;
+  item.description = notice.kind === 'backend' ? 'backend' : notice.kind === 'core' ? 'release' : undefined;
+  item.tooltip = `${notice.title}\n\n${notice.detail}`;
+  item.contextValue = 'update';
+  item.iconPath = new vscode.ThemeIcon('arrow-circle-up', new vscode.ThemeColor('notificationsInfoIcon.foreground'));
+  if (notice.kind === 'extension') item.command = { command: 'extension.open', title: 'Open the Extension', arguments: ['rclsilver.threavia'] };
+  else if (notice.url) item.command = { command: 'vscode.open', title: 'Open the Release Notes', arguments: [vscode.Uri.parse(notice.url)] };
+  return item;
+}
+
 function notificationItem(node: NotificationNode): vscode.TreeItem {
   const { notification } = node;
   const row = notificationRow(notification);

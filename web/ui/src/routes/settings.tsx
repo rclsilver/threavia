@@ -4,7 +4,8 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, BookText, ChevronRight, Copy, KeyRound, Monitor, Moon, Server, ShieldCheck, Sun, Trash2, type LucideIcon } from 'lucide-react';
 import { useCallback, useState } from 'react';
 
-import { useBackends, useClaimBackend, useIssueBackendToken, useMe, useProjects, useRevokeBackend, useSetDefaultBackend } from '@/api/queries';
+import { useBackends, useClaimBackend, useIssueBackendToken, useMe, useProjects, useRevokeBackend, useSetDefaultBackend, useUpdates } from '@/api/queries';
+import { backendUpdate } from '../../../../clients/shared/updates';
 import type { BackendInstance } from '@/api/types';
 import { NotificationsPane } from '@/components/notifications-pane';
 import { DefaultPolicyPane } from '@/components/default-policy';
@@ -282,6 +283,7 @@ function BackendRow({ backend }: { backend: BackendInstance }) {
   const [permissions, setPermissions] = useState(false);
   const [instructions, setInstructions] = useState(false);
   const revoked = backend.ownershipStatus === 'REVOKED';
+  const update = backendUpdate(useUpdates().data, backend.id);
 
   return (
     <RecordRow
@@ -296,6 +298,7 @@ function BackendRow({ backend }: { backend: BackendInstance }) {
           <Badge>{backend.backend ? humanise(backend.backend) : 'Unknown provider'}</Badge>
           {backend.isDefault && <Badge tone="accent">Default</Badge>}
           {backend.ownershipStatus !== 'CLAIMED' && <Badge tone="warn">{humanise(backend.ownershipStatus)}</Badge>}
+          {update && !revoked && <Badge tone="warn" title={update.detail}>Update needed</Badge>}
         </>
       }
       meta={

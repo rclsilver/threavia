@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { ApiError } from './api/client';
 import { askAboutThis } from './ask/ask';
 import { Notifier, WaitingStatus } from './attention/notifier';
-import { NotificationStatus, WarningAnnouncer } from './notifications/status';
+import { NotificationStatus, UpdateAnnouncer, WarningAnnouncer } from './notifications/status';
 import { promptName, promptUrl } from './config';
 import { ConversationPanels } from './conversation/panel';
 import type { Core } from './cores/core';
@@ -144,6 +144,7 @@ export function activate(context: vscode.ExtensionContext): Threavia {
     new WaitingStatus(cores),
     new NotificationStatus(cores),
     new WarningAnnouncer(cores),
+    new UpdateAnnouncer(cores, context.globalState),
     new ActivityBadge(cores, sidebar, tree),
     new Notifier(cores, sessionTitle),
   );

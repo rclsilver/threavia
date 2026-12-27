@@ -93,6 +93,10 @@ pinned global decisions are read by agents in all your projects on that Core.
   the sidebar, warnings first. Click one to join its conversation, or dismiss
   it from its row; either marks it read on every device. A new warning also
   pops up once (`threavia.notifications.agentWarnings`).
+- **Updates.** When this extension is older than Core, Core has a newer
+  release, or one of your backends is older than Core, it says so once and
+  lists it at the top of **Notifications** until it is done; the backend's row
+  in **Backends** reads *update needed*. See `docs/updates.md`.
 - **Status bar.** `$(inbox) N` while something waits, on every Core together;
   click it to see what. `$(bell-dot) N` beside it counts unread agent
   notifications, on a warning background when one of them is a WARNING.

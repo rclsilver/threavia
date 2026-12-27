@@ -52,6 +52,16 @@ spec:
               path: /readyz
               port: http
           env:
+            - name: THREAVIA_UPDATES_ENABLED
+              value: {{ .Values.updates.enabled | quote }}
+            {{- with .Values.updates.repository }}
+            - name: THREAVIA_UPDATES_REPOSITORY
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.updates.interval }}
+            - name: THREAVIA_UPDATES_INTERVAL
+              value: {{ . | quote }}
+            {{- end }}
             - name: THREAVIA_METRICS_ENABLED
               value: {{ .Values.metrics.enabled | quote }}
             {{- if .Values.metrics.enabled }}

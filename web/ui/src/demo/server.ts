@@ -540,6 +540,14 @@ const routes: [string, RegExp, Handler][] = [
   ['PUT', /^\/api\/v1\/projects\/([^/]+)\/mcp$/, (m, body) => { const result = demoMCP('bind', m[1] || '', body); emitLifecycle('mcp.changed', '', {}); return result; }],
   ['GET', /^\/api\/v1\/sessions\/([^/]+)\/mcp$/, (m, body) => { const result = demoMCP('restriction', m[1] || '', body); return result; }],
   ['PUT', /^\/api\/v1\/sessions\/([^/]+)\/mcp$/, (m, body) => { const result = demoMCP('restrict', m[1] || '', body); emitLifecycle('mcp.changed', '', {}); return result; }],
+  // The demo's Core is current; the NAS still runs an older backend, which is
+  // what the notice and the badge look like.
+  ['GET', /^\/api\/v1\/updates$/, () => ({
+    core: { version: '0.50.0', status: 'CURRENT', latest: { version: '0.50.0', url: 'https://github.com/rclsilver/threavia/releases/tag/v0.50.0' }, checkedAt: nowIso() },
+    backends: state.backends.map((backend) => backend.id === data.IDS.nas
+      ? { backendInstanceId: backend.id, name: backend.name, version: '0.47.2', status: 'OUTDATED', target: '0.50.0' }
+      : { backendInstanceId: backend.id, name: backend.name, version: '0.50.0', status: 'CURRENT', target: '0.50.0' }),
+  })],
   ['POST', /^\/api\/v1\/backends\/([^/]+)\/mcp$/, (m, body) => { const result = demoMCP('operation', m[1] || '', body); return result; }],
   ['GET', /^\/api\/v1\/sessions\/([^/]+)\/review$/, (m) => { sessionOf(m[1]); return demoReview(m[1]); }],
   ['GET', /^\/api\/v1\/sessions\/([^/]+)\/review\/file$/, (m, _body, query) => { sessionOf(m[1]); return demoReviewFile(m[1], query); }],

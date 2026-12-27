@@ -7,6 +7,7 @@ import { dropInterruptedAttention, dropResolvedAttention } from './attention-cac
 import { keys } from './keys';
 import { projectsByName } from '../../../../clients/shared/sessions';
 import { sortNotifications } from '../../../../clients/shared/notifications';
+import { updateNotices, type UpdateNotice, type UpdatesReport } from '../../../../clients/shared/updates';
 import type {
   Notification,
   Artifact,
@@ -180,6 +181,52 @@ export function useBackends() {
     queryKey: keys.backends(),
     queryFn: () => api.get<List<BackendInstance>>('/api/v1/backends').then(items),
   });
+}
+
+// ------------------------------------------------------------------- updates
+
+/** Where Core and the person's backends stand against their releases. */
+export function useUpdates() {
+  return useQuery({
+    queryKey: keys.updates(),
+    queryFn: () => api.get<UpdatesReport>('/api/v1/updates'),
+    // Releases come out rarely, and Core asks GitHub on its own schedule.
+    staleTime: 10 * 60_000,
+    refetchInterval: 30 * 60_000,
+  });
+}
+
+// The Core version this page loaded with: a later one means the tab still
+// runs the previous Web.
+let loadedCore: string | undefined;
+const dismissedKey = 'threavia.updates.dismissed';
+
+function dismissedNotices(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(dismissedKey) ?? '[]');
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * What should be updated, less what this browser dismissed. A dismissed
+ * notice comes back with the next version, whose id differs.
+ */
+export function useUpdateNotices(): { notices: UpdateNotice[]; dismiss: (id: string) => void } {
+  const updates = useUpdates();
+  const [dismissed, setDismissed] = useState(dismissedNotices);
+  if (updates.data?.core?.version && !loadedCore) loadedCore = updates.data.core.version;
+  const notices = updateNotices(updates.data, { loadedCore }).filter((notice) => !dismissed.includes(notice.id));
+  const dismiss = useCallback((id: string) => {
+    setDismissed((current) => {
+      const next = [...current.slice(-50), id];
+      localStorage.setItem(dismissedKey, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+  return { notices, dismiss };
 }
 
 export function useSetDefaultBackend() {

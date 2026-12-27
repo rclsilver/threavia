@@ -444,6 +444,8 @@ export class EventStream {
       case 'backend.status_changed':
         void this.invalidate({ queryKey: keys.audit() });
         void this.invalidate({ queryKey: keys.backends() });
+        // A backend that reconnects may run another version.
+        void this.invalidate({ queryKey: keys.updates() });
         void this.invalidate({ queryKey: ['sessions'] });
         void this.invalidate({ queryKey: ['snapshot'] });
         void this.invalidate({ queryKey: keys.attention() });
