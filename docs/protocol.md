@@ -61,9 +61,15 @@ substituting a model. When known, `JobStarted.model` and `JobStarted.effort`
 confirm the actual provider settings; Core retains them on the Job and in
 completion/failure event payloads. Unknown settings stay absent.
 
-Codex discovers models through app-server `model/list`. Claude advertises the
-stable Sonnet, Opus and Haiku aliases and offers effort only when the installed
-CLI advertises `--effort`. Catalogs are read at backend startup; restarting the
+Codex discovers models through app-server `model/list`. Claude asks the CLI
+through its control protocol, without a model turn and without the machine's
+settings files: `initialize` lists the account's models and efforts, and its
+`default` entry names the default model; `get_settings`, after `set_model` for
+each one, gives the effort each applies by default. A CLI that cannot answer
+falls back to the stable Sonnet, Opus and Haiku aliases, with effort offered
+only when it advertises `--effort` and no default asserted. Clients show the
+default model and effort by name when the catalog states them. Catalogs are
+read at backend startup; restarting the
 backend refreshes them. Session changes produce `session.model_changed` events
 and audit entries, so open clients follow changes made on another device.
 A connection also emits owner-scoped `backend.models_updated` with

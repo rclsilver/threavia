@@ -246,8 +246,9 @@ export interface ModelCatalog {
 }
 
 /**
- * What the model pill says: the model the next job uses — the backend's
- * default named as such — and its effort, chosen or by default.
+ * What the model pill says: the model and effort the next job uses, by their
+ * real names even when they are the backend's defaults. "Default" is left
+ * only for a backend that does not say what its default is.
  */
 export function modelPill(catalog: ModelCatalog | undefined, model: string, effort: string): {
   name: string;
@@ -255,12 +256,16 @@ export function modelPill(catalog: ModelCatalog | undefined, model: string, effo
   unavailable: boolean;
   /** The efforts the shown model accepts; empty when it has none to choose. */
   efforts: string[];
+  /** What following the backend's default model means, when it says. */
+  defaultModel?: string;
+  /** The effort the shown model gets when none is chosen, when known. */
+  defaultEffort?: string;
 } {
   const models = catalog?.models ?? [];
   const selected = models.find((option) => option.id === (model || catalog?.defaultModel));
   const unavailable = Boolean(model) && !selected;
-  const fallback = catalog?.defaultModel ? models.find((option) => option.id === catalog.defaultModel)?.name ?? catalog.defaultModel : '';
-  const name = model ? `${selected?.name ?? model}${unavailable ? ' (unavailable)' : ''}` : `Default${fallback ? ` · ${fallback}` : ''}`;
-  const defaultEffort = model ? selected?.defaultEffort : catalog?.defaultEffort || selected?.defaultEffort;
-  return { name, effort: effort || defaultEffort || undefined, unavailable, efforts: selected?.efforts ?? [] };
+  const defaultModel = catalog?.defaultModel ? models.find((option) => option.id === catalog.defaultModel)?.name ?? catalog.defaultModel : undefined;
+  const name = model ? `${selected?.name ?? model}${unavailable ? ' (unavailable)' : ''}` : defaultModel ?? 'Default';
+  const defaultEffort = (model ? selected?.defaultEffort : catalog?.defaultEffort || selected?.defaultEffort) || undefined;
+  return { name, effort: effort || defaultEffort, unavailable, efforts: selected?.efforts ?? [], defaultModel, defaultEffort };
 }

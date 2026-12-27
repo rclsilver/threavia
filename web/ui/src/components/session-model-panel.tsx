@@ -4,6 +4,7 @@ import type { BackendInstance, Session } from '@/api/types';
 import { ActionError } from './ui/action-error';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { modelPill } from '../../../../clients/shared/composer';
 
 export function SessionModelPanel({ sessionId }: { sessionId: string }) {
   const snapshot = useSnapshot(sessionId);
@@ -28,7 +29,7 @@ function ModelForm({ session, backend }: { session: Session; backend: BackendIns
   const catalog = backend.modelCatalog;
   const models = catalog?.models ?? [];
   const selected = models.find((option) => option.id === (model || catalog?.defaultModel));
-  const efforts = selected?.efforts ?? [];
+  const { efforts, defaultModel, defaultEffort } = modelPill(catalog, model, '');
   const changed = model !== (session.model || '') || effort !== (session.effort || '');
   return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); save.mutate({ model, effort }); }}>
     <div className="space-y-2">
@@ -36,7 +37,7 @@ function ModelForm({ session, backend }: { session: Session; backend: BackendIns
       <Select value={model || 'backend-default'} onValueChange={(value) => { setModel(value === 'backend-default' ? '' : value); setEffort(''); }} disabled={save.isPending}>
         <SelectTrigger id="session-model" className="h-11 w-full"><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="backend-default">Backend default{catalog?.defaultModel ? ` · ${catalog.defaultModel}` : ''}</SelectItem>
+          <SelectItem value="backend-default">Backend default{defaultModel ? ` · ${defaultModel}` : ''}</SelectItem>
           {model && !models.some((option) => option.id === model) && <SelectItem value={model} disabled>{model} (unavailable)</SelectItem>}
           {models.map((option) => <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>)}
         </SelectContent>
@@ -47,7 +48,7 @@ function ModelForm({ session, backend }: { session: Session; backend: BackendIns
       <Select value={effort || 'backend-default'} onValueChange={(value) => setEffort(value === 'backend-default' ? '' : value)} disabled={save.isPending || efforts.length === 0}>
         <SelectTrigger id="session-effort" className="h-11 w-full"><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="backend-default">Backend default{selected?.defaultEffort ? ` · ${selected.defaultEffort}` : ''}</SelectItem>
+          <SelectItem value="backend-default">Backend default{defaultEffort ? ` · ${defaultEffort}` : ''}</SelectItem>
           {effort && !efforts.includes(effort) && <SelectItem value={effort} disabled>{effort} (unavailable)</SelectItem>}
           {efforts.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
         </SelectContent>

@@ -139,9 +139,10 @@ describe('model pill', () => {
     { id: 'haiku', name: 'Haiku', efforts: [] },
   ] };
   it('names the default, a choice, and one that went away', () => {
-    expect(modelPill(catalog, '', '')).toEqual({ name: 'Default · Sonnet', effort: 'high', unavailable: false, efforts: ['low', 'high'] });
-    expect(modelPill(catalog, 'opus', 'max')).toMatchObject({ name: 'Opus', effort: 'max' });
+    expect(modelPill(catalog, '', '')).toEqual({ name: 'Sonnet', effort: 'high', unavailable: false, efforts: ['low', 'high'], defaultModel: 'Sonnet', defaultEffort: 'high' });
+    expect(modelPill(catalog, 'opus', 'max')).toMatchObject({ name: 'Opus', effort: 'max', defaultModel: 'Sonnet', defaultEffort: 'low' });
     expect(modelPill(catalog, 'opus', '')).toMatchObject({ effort: 'low' });
+    expect(modelPill({ models: catalog.models }, '', '')).toMatchObject({ name: 'Default', effort: undefined, defaultModel: undefined });
     expect(modelPill(catalog, 'haiku', '')).toMatchObject({ name: 'Haiku', effort: undefined, efforts: [] });
     expect(modelPill(catalog, 'gone', 'low')).toMatchObject({ name: 'gone (unavailable)', unavailable: true, efforts: [] });
     expect(modelPill(undefined, '', '')).toMatchObject({ name: 'Default', effort: undefined });

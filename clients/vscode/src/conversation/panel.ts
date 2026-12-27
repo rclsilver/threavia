@@ -756,15 +756,15 @@ class ConversationPanel {
         const mark = (on: boolean) => (on ? '$(check) ' : '');
         const items: Choice[] = [
           separator('Model'),
-          { label: `${mark(!model)}Backend default`, description: catalog?.defaultModel, model: '' },
+          { label: `${mark(!model)}Default`, description: shown.defaultModel, model: '' },
           ...(catalog?.models ?? []).map((option) => ({
             label: `${mark(option.id === model)}${option.name}`,
-            description: option.efforts.length ? undefined : 'no effort',
+            description: [option.id === catalog?.defaultModel && 'default', !option.efforts.length && 'no effort'].filter(Boolean).join(' · ') || undefined,
             model: option.id,
           })),
           ...(shown.efforts.length ? [
             separator('Effort'),
-            { label: `${mark(!effort)}Default effort`, description: shown.effort && !effort ? shown.effort : undefined, effort: '' },
+            { label: `${mark(!effort)}Default effort`, description: shown.defaultEffort, effort: '' },
             ...shown.efforts.map((value) => ({ label: `${mark(value === effort)}${value}`, effort: value })),
           ] : []),
         ];

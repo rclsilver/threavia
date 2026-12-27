@@ -32,14 +32,14 @@ export function ComposerModelPill({ session, backend, disabled, saving, onChange
   const model = session.model || '';
   const effort = session.effort || '';
   const unsupported = !backend?.features?.includes('MODEL_SELECTION');
-  const { name, effort: shownEffort, unavailable, efforts } = modelPill(catalog, model, effort);
+  const { name, effort: shownEffort, unavailable, efforts, defaultModel, defaultEffort } = modelPill(catalog, model, effort);
 
   const choices = {
     models: [
-      { value: '', label: 'Backend default', detail: catalog?.defaultModel },
-      ...models.map((option) => ({ value: option.id, label: option.name, detail: option.efforts.length ? undefined : 'no effort' })),
+      { value: '', label: 'Default', detail: defaultModel },
+      ...models.map((option) => ({ value: option.id, label: option.name, detail: [option.id === catalog?.defaultModel && 'default', !option.efforts.length && 'no effort'].filter(Boolean).join(' · ') || undefined })),
     ],
-    efforts: efforts.length ? [{ value: '', label: 'default' }, ...efforts.map((value) => ({ value, label: value }))] : [],
+    efforts: efforts.length ? [{ value: '', label: defaultEffort ? `default · ${defaultEffort}` : 'default' }, ...efforts.map((value) => ({ value, label: value }))] : [],
   };
   // Another model starts from its own default effort.
   const pickModel = (value: string) => onChange({ model: value, effort: '' });

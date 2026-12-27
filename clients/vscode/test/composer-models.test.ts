@@ -25,7 +25,8 @@ it('says the next job\'s model and effort in one pill, and asks for the Quick Pi
   pill.click();
   expect(pick).toHaveBeenCalledOnce();
   controls.update({ ...settings, model: '', effort: '' }, false);
-  expect(pill.textContent).toContain('Default · First');
+  expect(pill.textContent).not.toContain('Default');
+  expect(pill.textContent).toContain('First');
   expect(pill.textContent).toContain('· medium');
   controls.update({ ...settings, model: 'plain', effort: '' }, false);
   expect(pill.textContent).not.toContain('·');
