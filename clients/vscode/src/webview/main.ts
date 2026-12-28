@@ -271,7 +271,8 @@ function renderThinking() {
 window.addEventListener('message', (message: MessageEvent<HostMessage>) => {
   const data = message.data;
   switch (data.type) {
-    case 'session':
+    case 'session': {
+      const opening = !view;
       view = data.view;
       savingModel = view.modelSettings?.saving ?? false;
       renderHeader();
@@ -279,7 +280,11 @@ window.addEventListener('message', (message: MessageEvent<HostMessage>) => {
       renderThinking();
       renderComposer();
       renderTimeline();
+      // A Session opened is a Session to write in, as a draft is. Not away
+      // from another field already taken, such as a question's answer.
+      if (opening && (!document.activeElement || document.activeElement === document.body)) field.focus({ preventScroll: true });
       break;
+    }
     case 'draft':
       start = data.start;
       persist();

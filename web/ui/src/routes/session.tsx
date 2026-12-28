@@ -530,6 +530,17 @@ function Composer({
     },
   }));
 
+  // A Session opened is a Session to write in: the field takes the focus, as
+  // in a terminal. Not on a touch screen, where the keyboard would cover what
+  // is being read, and not away from another field the person is typing in.
+  useEffect(() => {
+    if (touchKeyboard) return;
+    const current = document.activeElement;
+    if (current instanceof HTMLElement && current !== document.body && current.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+    field.current?.focus({ preventScroll: true });
+    // The Composer is keyed by the Session: this runs as each one opens.
+  }, [field, touchKeyboard]);
+
   // The up arrow in an empty field brings back what was sent before.
   const [recalled, setRecalled] = useState(-1);
   const write = (text: string) => {
