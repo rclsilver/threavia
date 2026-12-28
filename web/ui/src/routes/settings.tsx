@@ -5,7 +5,7 @@ import { ArrowLeft, BookText, ChevronRight, Copy, KeyRound, Monitor, Moon, Serve
 import { useCallback, useState } from 'react';
 
 import { useBackends, useClaimBackend, useIssueBackendToken, useMe, useProjects, useRevokeBackend, useSetDefaultBackend, useUpdatePreferences, usePreferences, useUpdates } from '@/api/queries';
-import { backendUpdate } from '../../../../clients/shared/updates';
+import { backendUpdate, providerCli, providerUpdate } from '../../../../clients/shared/updates';
 import type { BackendInstance } from '@/api/types';
 import { NotificationsPane } from '@/components/notifications-pane';
 import { DefaultPolicyPane } from '@/components/default-policy';
@@ -299,7 +299,9 @@ function BackendRow({ backend }: { backend: BackendInstance }) {
   const [permissions, setPermissions] = useState(false);
   const [instructions, setInstructions] = useState(false);
   const revoked = backend.ownershipStatus === 'REVOKED';
-  const update = backendUpdate(useUpdates().data, backend.id);
+  const updates = useUpdates().data;
+  const update = backendUpdate(updates, backend.id);
+  const cliUpdate = providerUpdate(updates, backend.id);
 
   return (
     <RecordRow
@@ -311,10 +313,14 @@ function BackendRow({ backend }: { backend: BackendInstance }) {
       badges={
         <>
           <Badge tone={backendTone(backend)}>{humanise(backend.operationalStatus)}</Badge>
-          <Badge>{backend.backend ? humanise(backend.backend) : 'Unknown provider'}</Badge>
+          <Badge title={backend.providerVersion && backend.backend ? `${providerCli(backend.backend)} ${backend.providerVersion}` : undefined}>
+            {backend.backend ? humanise(backend.backend) : 'Unknown provider'}
+            {backend.providerVersion && ` ${backend.providerVersion}`}
+          </Badge>
           {backend.isDefault && <Badge tone="accent">Default</Badge>}
           {backend.ownershipStatus !== 'CLAIMED' && <Badge tone="warn">{humanise(backend.ownershipStatus)}</Badge>}
           {update && !revoked && <Badge tone="warn" title={update.detail}>Update needed</Badge>}
+          {cliUpdate && !revoked && <Badge tone="warn" title={cliUpdate.detail}>{cliUpdate.title}</Badge>}
         </>
       }
       meta={

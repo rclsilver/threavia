@@ -186,7 +186,7 @@ func run() error {
 		PublicURL:     cfg.HTTP.PublicURL,
 		Updates: updates.New(version, updates.Options{
 			Enabled: cfg.Updates.Enabled, Repository: cfg.Updates.Repository,
-			APIURL: cfg.Updates.APIURL, Interval: cfg.Updates.Interval,
+			APIURL: cfg.Updates.APIURL, RegistryURL: cfg.Updates.RegistryURL, Interval: cfg.Updates.Interval,
 		}),
 	})
 	var metricsServer *http.Server

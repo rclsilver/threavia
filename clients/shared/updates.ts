@@ -1,7 +1,8 @@
 /**
  * What should be updated, worded the same way in the Web and in VS Code.
  *
- * Core says where it and each backend stand (GET /api/v1/updates); a client
+ * Core says where it, each backend and the CLI each backend drives stand
+ * (GET /api/v1/updates); a client
  * adds itself: the extension when it is older than Core, the Web page when
  * Core was updated under it and the tab still runs the old one.
  */
@@ -10,13 +11,21 @@ type Status = 'CURRENT' | 'OUTDATED' | 'NEWER' | 'UNKNOWN';
 
 export interface UpdatesReport {
   core: { version: string; status: Status; latest?: { version: string; url?: string } };
-  backends: { backendInstanceId: string; name: string; version?: string; status: Status; target?: string }[];
+  backends: {
+    backendInstanceId: string;
+    name: string;
+    version?: string;
+    status: Status;
+    target?: string;
+    /** The CLI the backend drives, against the latest one published. */
+    provider?: { name: string; version: string; latest?: string; status: Status };
+  }[];
 }
 
 export interface UpdateNotice {
   /** Stable for one target version, so a notice dismissed stays dismissed until the next. */
   id: string;
-  kind: 'core' | 'backend' | 'extension' | 'web';
+  kind: 'core' | 'backend' | 'provider' | 'extension' | 'web';
   title: string;
   detail: string;
   /** Release notes, when there are some to read. */
@@ -32,6 +41,16 @@ export function compareVersions(a: string, b: string): number | undefined {
   if (!x || !y) return undefined;
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
   return 0;
+}
+
+const CLIS: Record<string, { name: string; notes: string }> = {
+  claude: { name: 'Claude Code', notes: 'https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md' },
+  codex: { name: 'Codex CLI', notes: 'https://github.com/openai/codex/releases' },
+};
+
+/** How a provider's CLI is called, for what the backend reports as claude or codex. */
+export function providerCli(provider: string): string {
+  return CLIS[provider]?.name ?? provider;
 }
 
 const short = (version: string) => (/^[0-9a-f]{7,40}$/.test(version) ? version.slice(0, 7) : version);
@@ -71,6 +90,18 @@ export function updateNotices(
       backendInstanceId: backend.backendInstanceId,
     });
   }
+  for (const backend of report.backends) {
+    const provider = backend.provider;
+    if (provider?.status !== 'OUTDATED' || !provider.latest) continue;
+    notices.push({
+      id: `provider:${backend.backendInstanceId}:${provider.latest}`,
+      kind: 'provider',
+      title: `${providerCli(provider.name)} ${provider.latest} is available`,
+      detail: `The backend ${backend.name} runs ${provider.version}. Update it where that backend runs.`,
+      url: CLIS[provider.name]?.notes,
+      backendInstanceId: backend.backendInstanceId,
+    });
+  }
   if (client?.extension && compareVersions(client.extension, core.version) === -1) {
     notices.push({
       id: `extension:${core.version}`,
@@ -84,5 +115,10 @@ export function updateNotices(
 
 /** The notice of one backend, for a badge next to it. */
 export function backendUpdate(report: UpdatesReport | undefined, backendInstanceId: string): UpdateNotice | undefined {
-  return updateNotices(report).find((notice) => notice.backendInstanceId === backendInstanceId);
+  return updateNotices(report).find((notice) => notice.kind === 'backend' && notice.backendInstanceId === backendInstanceId);
+}
+
+/** The notice of the CLI one backend drives, for a badge next to it. */
+export function providerUpdate(report: UpdatesReport | undefined, backendInstanceId: string): UpdateNotice | undefined {
+  return updateNotices(report).find((notice) => notice.kind === 'provider' && notice.backendInstanceId === backendInstanceId);
 }

@@ -19,10 +19,13 @@ type backendUpdate struct {
 	Status            updates.Status           `json:"status"`
 	// Target is the version the backend is compared with: Core's.
 	Target string `json:"target,omitempty"`
+	// Provider places the CLI the backend drives against the latest one.
+	Provider *updates.ProviderStatus `json:"provider,omitempty"`
 }
 
-// getUpdates says what lags behind: Core against the latest release, and
-// each of the caller's backends against Core. Clients compare themselves
+// getUpdates says what lags behind: Core against the latest release, each
+// of the caller's backends against Core, and the CLI each drives against the
+// latest one published. Clients compare themselves
 // with core.version.
 func (h *handler) getUpdates(w http.ResponseWriter, r *http.Request, identity auth.Identity) {
 	instances, err := h.svc.ListBackendInstances(r.Context(), identity)
@@ -41,7 +44,11 @@ func (h *handler) getUpdates(w http.ResponseWriter, r *http.Request, identity au
 			continue
 		}
 		status, target := checker.Backend(r.Context(), instance.Version)
-		backends = append(backends, backendUpdate{BackendInstanceID: instance.ID, Name: instance.Name, Version: instance.Version, Status: status, Target: target})
+		update := backendUpdate{BackendInstanceID: instance.ID, Name: instance.Name, Version: instance.Version, Status: status, Target: target}
+		if provider, ok := checker.Provider(r.Context(), instance.Backend, instance.ProviderVersion); ok {
+			update.Provider = &provider
+		}
+		backends = append(backends, update)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"core": checker.Core(r.Context()), "backends": backends})
 }

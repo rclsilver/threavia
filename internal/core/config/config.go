@@ -66,7 +66,9 @@ type UpdatesConfig struct {
 	Enabled    bool
 	Repository string
 	APIURL     string
-	Interval   time.Duration
+	// RegistryURL is the npm registry asked for the latest provider CLIs.
+	RegistryURL string
+	Interval    time.Duration
 }
 
 // MetricsConfig controls the dedicated, unauthenticated management listener.
@@ -158,7 +160,7 @@ func Default() Config {
 		},
 		Postgres: postgres.DefaultConfig(),
 		Metrics:  MetricsConfig{Addr: "127.0.0.1:9091"},
-		Updates:  UpdatesConfig{Enabled: true, Repository: "rclsilver/threavia", APIURL: "https://api.github.com", Interval: 6 * time.Hour},
+		Updates:  UpdatesConfig{Enabled: true, Repository: "rclsilver/threavia", APIURL: "https://api.github.com", RegistryURL: "https://registry.npmjs.org", Interval: 6 * time.Hour},
 		S3:       s3.DefaultConfig(),
 		Skills:   skills.DefaultLimits(),
 		Auth: auth.Config{
@@ -185,6 +187,7 @@ func Load() (Config, error) {
 	cfg.Updates.Enabled = l.Bool("UPDATES_ENABLED", cfg.Updates.Enabled)
 	cfg.Updates.Repository = l.String("UPDATES_REPOSITORY", cfg.Updates.Repository)
 	cfg.Updates.APIURL = l.String("UPDATES_API_URL", cfg.Updates.APIURL)
+	cfg.Updates.RegistryURL = l.String("UPDATES_REGISTRY_URL", cfg.Updates.RegistryURL)
 	cfg.Updates.Interval = l.Duration("UPDATES_INTERVAL", cfg.Updates.Interval)
 
 	// The authentication mode decides where the client API listens when no

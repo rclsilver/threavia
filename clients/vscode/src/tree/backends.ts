@@ -4,7 +4,7 @@ import type { Cores } from '../cores/registry';
 import { backendTooltip, quotaLabel, quotaReset, quotaSummary, quotaText } from '../conversation/backend';
 import { humanise } from '../conversation/format';
 import { providerIcon } from '../conversation/provider-icon';
-import { backendUpdate } from '../../../shared/updates';
+import { backendUpdate, providerUpdate } from '../../../shared/updates';
 
 type Node = { type: 'core'; coreId: string } | { type: 'backend'; backend: BackendInstance; coreId: string }
   | { type: 'quota'; quota: BackendQuota } | { type: 'message'; text: string; details?: string };
@@ -69,9 +69,11 @@ export class BackendsView implements vscode.TreeDataProvider<Node>, vscode.Dispo
       item.id = `backend/${node.coreId}/${node.backend.id}`;
       item.contextValue = node.backend.isDefault ? 'backend.default' : 'backend';
       item.iconPath = providerIcon(node.backend.backend);
-      const update = backendUpdate(this.cores.get(node.coreId)?.updates.raw, node.backend.id);
-      item.description = `${node.backend.isDefault ? 'default · ' : ''}${humanise(node.backend.operationalStatus)}${update ? ' · update needed' : ''}`;
-      item.tooltip = [backendTooltip(node.backend), update?.detail].filter(Boolean).join('\n\n');
+      const report = this.cores.get(node.coreId)?.updates.raw;
+      const update = backendUpdate(report, node.backend.id);
+      const cliUpdate = providerUpdate(report, node.backend.id);
+      item.description = `${node.backend.isDefault ? 'default · ' : ''}${humanise(node.backend.operationalStatus)}${update ? ' · update needed' : ''}${cliUpdate ? ' · CLI update' : ''}`;
+      item.tooltip = [backendTooltip(node.backend), update?.detail, cliUpdate && `${cliUpdate.title}. ${cliUpdate.detail}`].filter(Boolean).join('\n\n');
       return item;
     }
     if (node.type === 'quota') {

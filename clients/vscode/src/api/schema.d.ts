@@ -2307,8 +2307,9 @@ export interface paths {
         };
         /**
          * What lags behind and should be updated
-         * @description Core compared with the latest GitHub release of its repository, and
-         *     each of the caller's backends compared with Core. Clients compare
+         * @description Core compared with the latest GitHub release of its repository,
+         *     each of the caller's backends compared with Core, and the CLI each
+         *     backend drives compared with the latest version published on npm. Clients compare
          *     their own version with core.version. GitHub is asked only when a
          *     client calls this, at most once per configured interval for the
          *     release; the place of a backend's revision is kept once known.
@@ -7629,6 +7630,19 @@ export interface components {
                 status: components["schemas"]["UpdateStatus"];
                 /** @description The version it is compared with, which is Core's. */
                 target?: string;
+                /** @description The CLI the backend drives (claude, codex) against the latest
+                 *     version published on npm. Absent for a provider that is not
+                 *     such a CLI, or before the backend reported its version.
+                 *      */
+                provider?: {
+                    /** @description The provider, as in BackendInstance.backend. */
+                    name: string;
+                    /** @description The version the CLI reports. */
+                    version: string;
+                    /** @description The version under npm's latest tag; absent until the registry has answered, or when the check is disabled. */
+                    latest?: string;
+                    status: components["schemas"]["UpdateStatus"];
+                };
             }[];
         };
         /** @description An autonomous remote execution participant. It belongs to a User, not to a Project. */
@@ -7641,6 +7655,8 @@ export interface components {
             name: string;
             /** @description The version reported on the last connection, X.Y.Z for a release build or a short commit for a build from source. */
             version?: string;
+            /** @description The version of the CLI the backend drives (claude, codex), as that CLI reports it. Absent when unknown. */
+            providerVersion?: string;
             /** @description Provider identifier announced in Hello, such as claude or codex. Empty before the first connection; clients must handle unknown providers. */
             backend?: string;
             modelCatalog?: components["schemas"]["ModelCatalog"];

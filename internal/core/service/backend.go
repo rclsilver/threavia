@@ -68,11 +68,18 @@ func (s *Service) Connected(ctx context.Context, instanceID domain.BackendInstan
 	}
 
 	accepted, err := s.changeBackendState(ctx, instanceID, func(tx *postgres.Store, _ domain.BackendInstance) error {
-		return tx.MarkBackendConnected(ctx, instanceID, connectionID,
+		if err := tx.MarkBackendConnected(ctx, instanceID, connectionID,
 			int(hello.GetProtocol().GetVersion()), capabilities,
 			int(hello.GetCapacity().GetMaxConcurrentRuns()),
 			hello.GetSdk().GetName(), hello.GetSdk().GetVersion(),
-			hello.GetBackend().GetName(), hello.GetBackend().GetVersion(), features)
+			hello.GetBackend().GetName(), hello.GetBackend().GetVersion(), features); err != nil {
+			return err
+		}
+		// Empty before the backend first read it: the one known is kept.
+		if version := hello.GetProviderVersion(); version != "" {
+			return tx.SetBackendProviderVersion(ctx, instanceID, version)
+		}
+		return nil
 	})
 	if err != nil {
 		return err
@@ -166,7 +173,13 @@ func (s *Service) StatusUpdate(ctx context.Context, instanceID domain.BackendIns
 			providerAuthFromProto(update.GetProviderAuthState()), capacityFromProto(update.GetCapacity())); err != nil {
 			return err
 		}
-		return tx.ReplaceBackendConditions(ctx, instanceID, conditionsFromProto(update.GetConditions()))
+		if err := tx.ReplaceBackendConditions(ctx, instanceID, conditionsFromProto(update.GetConditions())); err != nil {
+			return err
+		}
+		if version := update.GetProviderVersion(); version != "" {
+			return tx.SetBackendProviderVersion(ctx, instanceID, version)
+		}
+		return nil
 	})
 	if err != nil {
 		s.logger.Error("cannot record the backend status and conditions",

@@ -47,6 +47,7 @@ type Claude struct {
 	scratch string
 	// available is what a Job can run by name, read from PATH at start.
 	available []string
+	version   *runner.VersionProbe
 	logger    *slog.Logger
 
 	mu      sync.Mutex
@@ -238,6 +239,7 @@ func NewClaude(binary string, tools *mcp.Server, opts Options, logger *slog.Logg
 		readable:  opts.Readable,
 		scratch:   opts.Scratch,
 		available: executablesOnPath(),
+		version:   runner.NewVersionProbe(binary),
 		logger:    logger,
 		running:   make(map[string]*execution),
 	}
@@ -283,6 +285,10 @@ func (c *Claude) Binary() string { return c.binary }
 // fatal startup error: the backend stays connected and reports why it cannot
 // work.
 func (c *Claude) Available() error { return lookPath(c.binary) }
+
+// ProviderVersion implements runner.ProviderVersionSource: the version
+// `claude --version` reports.
+func (c *Claude) ProviderVersion() string { return c.version.Version() }
 
 // Cancel implements Runner. It stops the whole process group, because the
 // provider spawns children of its own.

@@ -61,6 +61,7 @@ type Codex struct {
 	compactionTimeout time.Duration
 	// available is what a Job can run by name, read from PATH at start.
 	available []string
+	version   *contract.VersionProbe
 	// catalog is the last model catalog read from Ollama, under mu.
 	catalog *backendv1.ModelCatalog
 }
@@ -131,7 +132,7 @@ func New(binary string, tools *mcp.Server, options Options, logger *slog.Logger)
 	if options.Version == "" {
 		options.Version = "dev"
 	}
-	c := &Codex{binary: binary, tools: tools, options: options, logger: logger, running: make(map[string]*execution), pendingPolicies: make(map[string]policy.Policy), available: contract.ExecutablesOnPath(), startupTimeout: 30 * time.Second, compactionTimeout: 5 * time.Minute}
+	c := &Codex{binary: binary, tools: tools, options: options, logger: logger, running: make(map[string]*execution), pendingPolicies: make(map[string]policy.Policy), available: contract.ExecutablesOnPath(), version: contract.NewVersionProbe(binary), startupTimeout: 30 * time.Second, compactionTimeout: 5 * time.Minute}
 	c.command = func(ctx context.Context, hookCommand string) *exec.Cmd {
 		quoted, _ := json.Marshal(hookCommand)
 		group := `[{hooks=[{type="command",command=` + string(quoted) + `,timeout=2147483647}]}]`
@@ -160,6 +161,11 @@ func (c *Codex) Available() error {
 	}
 	return nil
 }
+
+// ProviderVersion implements runner.ProviderVersionSource: the version
+// `codex --version` reports.
+func (c *Codex) ProviderVersion() string { return c.version.Version() }
+
 func (c *Codex) Cancel(jobID string) error {
 	c.mu.Lock()
 	live := c.running[jobID]

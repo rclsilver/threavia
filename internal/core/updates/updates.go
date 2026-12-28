@@ -1,5 +1,6 @@
 // Package updates tells which parts of an installation lag behind: Core
-// behind the latest release, and a backend behind the Core it talks to.
+// behind the latest release, a backend behind the Core it talks to, and the
+// CLI a backend drives behind the latest one published on npm.
 //
 // Core is compared with the latest GitHub release of its repository. A
 // backend is compared with Core, because that is what breaks in practice: a
@@ -55,8 +56,11 @@ type Options struct {
 	// Repository is owner/name on GitHub.
 	Repository string
 	APIURL     string
-	Interval   time.Duration
-	Client     *http.Client
+	// RegistryURL is the npm registry, asked for the latest version of the
+	// CLIs backends drive.
+	RegistryURL string
+	Interval    time.Duration
+	Client      *http.Client
 }
 
 // Checker answers the questions of this package, caching GitHub's answers.
@@ -71,6 +75,8 @@ type Checker struct {
 	// placed holds the status of a revision against a tag, keyed by both:
 	// where a commit sits relative to a tag never changes.
 	placed map[string]Status
+	// packages holds the latest version of each provider CLI's npm package.
+	packages map[string]packageRelease
 }
 
 // New returns a Checker for a Core of the given version.
@@ -82,7 +88,11 @@ func New(coreVersion string, options Options) *Checker {
 		options.Interval = 6 * time.Hour
 	}
 	options.APIURL = strings.TrimRight(options.APIURL, "/")
-	return &Checker{options: options, core: coreVersion, placed: map[string]Status{}}
+	if options.RegistryURL == "" {
+		options.RegistryURL = "https://registry.npmjs.org"
+	}
+	options.RegistryURL = strings.TrimRight(options.RegistryURL, "/")
+	return &Checker{options: options, core: coreVersion, placed: map[string]Status{}, packages: map[string]packageRelease{}}
 }
 
 // CoreStatus is Core's place against the latest release.

@@ -90,6 +90,10 @@ func (a *Adapter) reportProviderStatusLocked(ctx context.Context) error {
 		if source, ok := a.runner.(runner.ModelCatalogSource); ok {
 			sdk.UpdateModelCatalog(source.CurrentModelCatalog())
 		}
+		// And of a CLI that updates itself while the backend runs.
+		if source, ok := a.runner.(runner.ProviderVersionSource); ok {
+			sdk.UpdateProviderVersion(source.ProviderVersion())
+		}
 		return sdk.SendStatus(ctx, status, auth, conditions...)
 	}
 	return nil

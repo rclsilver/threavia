@@ -22,5 +22,5 @@ export function quotaText(snapshot?: BackendQuotas): string {
 }
 
 export function backendTooltip(backend: BackendInstance): string {
-  return `${backend.name} · ${backend.backend || 'Unknown provider'}${backend.version ? ` · ${backend.version}` : ''}\n${humanise(backend.operationalStatus)}\n\n${quotaText(backend.quotas)}`;
+  return `${backend.name} · ${backend.backend || 'Unknown provider'}${backend.version ? ` · ${backend.version}` : ''}${backend.providerVersion ? ` · CLI ${backend.providerVersion}` : ''}\n${humanise(backend.operationalStatus)}\n\n${quotaText(backend.quotas)}`;
 }

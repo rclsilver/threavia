@@ -13,7 +13,7 @@ import (
 const backendColumns = `b.id, b.owner_id, b.name, b.ownership_status, b.operational_status,
 	b.provider_auth_state, b.capabilities, b.max_concurrent_runs, b.active_runs,
 	b.protocol_version, b.connection_id, b.last_heartbeat_at, b.features,
-	b.created_at, b.updated_at, b.revoked_at, COALESCE(b.backend_name, ''), b.quotas, b.is_default, b.model_catalog, COALESCE(b.backend_version, '')`
+	b.created_at, b.updated_at, b.revoked_at, COALESCE(b.backend_name, ''), b.quotas, b.is_default, b.model_catalog, COALESCE(b.backend_version, ''), b.provider_version`
 
 // CreateBackendInstance inserts a BackendInstance, with the SHA-256 of the
 // persistent credential it will present on every connection. The credential
@@ -98,6 +98,14 @@ func (s *Store) MarkBackendConnected(ctx context.Context, id domain.BackendInsta
 		id, connectionID, protocolVersion, capabilityStrings(capabilities),
 		maxConcurrentRuns, sdk, sdkVersion, backendName, backendVersion, featureStrings(features))
 	return classify(err, "mark backend connected")
+}
+
+// SetBackendProviderVersion records the version of the CLI a backend drives.
+func (s *Store) SetBackendProviderVersion(ctx context.Context, id domain.BackendInstanceID, version string) error {
+	_, err := s.q.Exec(ctx, `
+		UPDATE backend_instances SET provider_version = $2, updated_at = now()
+		WHERE id = $1 AND provider_version <> $2`, id, version)
+	return classify(err, "set backend provider version")
 }
 
 // RenameBackendInstance sets the name of an instance. A name another live
@@ -211,7 +219,7 @@ func scanBackendInstance(row scanner) (domain.BackendInstance, error) {
 		&instance.OperationalStatus, &instance.ProviderAuthState, &capabilities,
 		&instance.Capacity.MaxConcurrentRuns, &instance.Capacity.ActiveRuns,
 		&instance.ProtocolVersion, &instance.ConnectionID, &instance.LastHeartbeatAt, &features,
-		&instance.CreatedAt, &instance.UpdatedAt, &instance.RevokedAt, &instance.Backend, &quotaJSON, &instance.IsDefault, &modelJSON, &instance.Version)
+		&instance.CreatedAt, &instance.UpdatedAt, &instance.RevokedAt, &instance.Backend, &quotaJSON, &instance.IsDefault, &modelJSON, &instance.Version, &instance.ProviderVersion)
 	if err != nil {
 		return instance, classify(err, "read backend instance")
 	}

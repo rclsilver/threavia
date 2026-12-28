@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { backendUpdate, compareVersions, updateNotices, type UpdatesReport } from '../../shared/updates';
+import { backendUpdate, compareVersions, providerUpdate, updateNotices, type UpdatesReport } from '../../shared/updates';
 
 const report: UpdatesReport = {
   core: { version: '0.49.0', status: 'OUTDATED', latest: { version: '0.50.0', url: 'https://example/v0.50.0' } },
@@ -38,5 +38,24 @@ describe('update notices', () => {
   it('finds the notice of one backend', () => {
     expect(backendUpdate(report, 'a')?.kind).toBe('backend');
     expect(backendUpdate(report, 'b')).toBeUndefined();
+  });
+
+  it('names a provider CLI older than the latest one published, once per version', () => {
+    const cli: UpdatesReport = {
+      core: { version: '0.50.0', status: 'CURRENT' },
+      backends: [
+        { backendInstanceId: 'a', name: 'laptop', version: '0.50.0', status: 'CURRENT', provider: { name: 'claude', version: '2.1.340', latest: '2.1.358', status: 'OUTDATED' } },
+        { backendInstanceId: 'b', name: 'nas', version: '0.50.0', status: 'CURRENT', provider: { name: 'codex', version: '0.180.0', latest: '0.180.0', status: 'CURRENT' } },
+        { backendInstanceId: 'c', name: 'offline', version: '0.50.0', status: 'CURRENT', provider: { name: 'claude', version: '2.1.0', status: 'UNKNOWN' } },
+      ],
+    };
+    const notices = updateNotices(cli);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ kind: 'provider', id: 'provider:a:2.1.358', title: 'Claude Code 2.1.358 is available', backendInstanceId: 'a' });
+    expect(notices[0].detail).toContain('2.1.340');
+    expect(notices[0].url).toContain('anthropics/claude-code');
+    expect(providerUpdate(cli, 'a')).toEqual(notices[0]);
+    expect(backendUpdate(cli, 'a')).toBeUndefined();
+    expect(providerUpdate(cli, 'b')).toBeUndefined();
   });
 });

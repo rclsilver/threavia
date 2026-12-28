@@ -1071,8 +1071,9 @@ paths:
       tags: [backends]
       summary: What lags behind and should be updated
       description: |
-        Core compared with the latest GitHub release of its repository, and
-        each of the caller's backends compared with Core. Clients compare
+        Core compared with the latest GitHub release of its repository,
+        each of the caller's backends compared with Core, and the CLI each
+        backend drives compared with the latest version published on npm. Clients compare
         their own version with core.version. GitHub is asked only when a
         client calls this, at most once per configured interval for the
         release; the place of a backend's revision is kept once known.
@@ -4659,6 +4660,24 @@ components:
               target:
                 type: string
                 description: The version it is compared with, which is Core's.
+              provider:
+                type: object
+                description: |
+                  The CLI the backend drives (claude, codex) against the latest
+                  version published on npm. Absent for a provider that is not
+                  such a CLI, or before the backend reported its version.
+                required: [name, version, status]
+                properties:
+                  name:
+                    type: string
+                    description: The provider, as in BackendInstance.backend.
+                  version:
+                    type: string
+                    description: The version the CLI reports.
+                  latest:
+                    type: string
+                    description: The version under npm's latest tag; absent until the registry has answered, or when the check is disabled.
+                  status: { $ref: "#/components/schemas/UpdateStatus" }
     BackendInstance:
       type: object
       description: An autonomous remote execution participant. It belongs to a User, not to a Project.
@@ -4675,6 +4694,9 @@ components:
         version:
           type: string
           description: The version reported on the last connection, X.Y.Z for a release build or a short commit for a build from source.
+        providerVersion:
+          type: string
+          description: The version of the CLI the backend drives (claude, codex), as that CLI reports it. Absent when unknown.
         backend:
           type: string
           description: Provider identifier announced in Hello, such as claude or codex. Empty before the first connection; clients must handle unknown providers.

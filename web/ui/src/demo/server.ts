@@ -57,6 +57,13 @@ const state = {
 };
 
 /** A listed Session names the backend of its latest Run, as Core's do. */
+/** The CLI a demo backend drives, against the latest one published. */
+function demoCli(backend: { backend?: string; providerVersion?: string }) {
+  if (!backend.backend || !backend.providerVersion) return undefined;
+  const latest = backend.backend === 'codex' ? '0.180.0' : '2.1.358';
+  return { name: backend.backend, version: backend.providerVersion, latest, status: backend.providerVersion === latest ? 'CURRENT' : 'OUTDATED' };
+}
+
 function withBackend(session: Json): Json {
   const runs = state.timelines[text(session.id)]?.runs ?? [];
   const latest = runs.at(-1);
@@ -548,13 +555,13 @@ const routes: [string, RegExp, Handler][] = [
   ['PUT', /^\/api\/v1\/projects\/([^/]+)\/mcp$/, (m, body) => { const result = demoMCP('bind', m[1] || '', body); emitLifecycle('mcp.changed', '', {}); return result; }],
   ['GET', /^\/api\/v1\/sessions\/([^/]+)\/mcp$/, (m, body) => { const result = demoMCP('restriction', m[1] || '', body); return result; }],
   ['PUT', /^\/api\/v1\/sessions\/([^/]+)\/mcp$/, (m, body) => { const result = demoMCP('restrict', m[1] || '', body); emitLifecycle('mcp.changed', '', {}); return result; }],
-  // The demo's Core is current; the NAS still runs an older backend, which is
-  // what the notice and the badge look like.
+  // The demo's Core is current; the NAS still runs an older backend, and the
+  // laptop an older Claude Code, which is what the notices and badges look like.
   ['GET', /^\/api\/v1\/updates$/, () => ({
     core: { version: '0.50.0', status: 'CURRENT', latest: { version: '0.50.0', url: 'https://github.com/rclsilver/threavia/releases/tag/v0.50.0' }, checkedAt: nowIso() },
     backends: state.backends.map((backend) => backend.id === data.IDS.nas
-      ? { backendInstanceId: backend.id, name: backend.name, version: '0.47.2', status: 'OUTDATED', target: '0.50.0' }
-      : { backendInstanceId: backend.id, name: backend.name, version: '0.50.0', status: 'CURRENT', target: '0.50.0' }),
+      ? { backendInstanceId: backend.id, name: backend.name, version: '0.47.2', status: 'OUTDATED', target: '0.50.0', provider: demoCli(backend) }
+      : { backendInstanceId: backend.id, name: backend.name, version: '0.50.0', status: 'CURRENT', target: '0.50.0', provider: demoCli(backend) }),
   })],
   ['POST', /^\/api\/v1\/backends\/([^/]+)\/mcp$/, (m, body) => { const result = demoMCP('operation', m[1] || '', body); return result; }],
   ['GET', /^\/api\/v1\/sessions\/([^/]+)\/review$/, (m) => { sessionOf(m[1]); return demoReview(m[1]); }],

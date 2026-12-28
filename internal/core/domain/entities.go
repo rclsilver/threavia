@@ -140,7 +140,10 @@ type BackendInstance struct {
 	Backend   string  `json:"backend,omitempty"`
 	// Version is what the backend reported on its last connection: X.Y.Z
 	// for a release build, a short commit for a build from source.
-	Version           string                   `json:"version,omitempty"`
+	Version string `json:"version,omitempty"`
+	// ProviderVersion is the version of the CLI it drives (claude, codex),
+	// X.Y.Z as that CLI reports it; empty when unknown.
+	ProviderVersion   string                   `json:"providerVersion,omitempty"`
 	Quotas            *quotas.Status           `json:"quotas,omitempty"`
 	OwnershipStatus   BackendOwnershipStatus   `json:"ownershipStatus"`
 	OperationalStatus BackendOperationalStatus `json:"operationalStatus"`

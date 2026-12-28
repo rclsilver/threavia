@@ -98,6 +98,7 @@ export const backends = [
     id: IDS.laptop,
     ownerId: 'alex',
     name: 'laptop',
+    providerVersion: '2.1.340',
     isDefault: true,
     backend: 'claude',
     quotas: { availability: 'AVAILABLE', observedAt: at(0.2), limits: [
@@ -121,6 +122,7 @@ export const backends = [
     id: IDS.nas,
     ownerId: 'alex',
     name: 'nas-codex',
+    providerVersion: '0.180.0',
     backend: 'codex',
     quotas: { availability: 'AVAILABLE', observedAt: at(0.3), limits: [
       { id: 'codex/primary', label: 'codex · 300 min', percentUsed: 67, windowSeconds: 18000, resetsAt: new Date(Date.now() + 3600000).toISOString() },
@@ -144,6 +146,7 @@ export const backends = [
     id: IDS.ci,
     ownerId: 'alex',
     name: 'ci-runner',
+    providerVersion: '2.1.358',
     backend: 'claude',
     quotas: { availability: 'UNAVAILABLE', observedAt: at(2), message: 'Waiting for quota events from the Claude CLI.', limits: [] },
     ownershipStatus: 'CLAIMED',

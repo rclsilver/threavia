@@ -32,17 +32,20 @@ const (
 
 // First message of the stream, sent by the backend right after connecting.
 type Hello struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Protocol      *ProtocolInfo          `protobuf:"bytes,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	Sdk           *SdkInfo               `protobuf:"bytes,2,opt,name=sdk,proto3" json:"sdk,omitempty"`
-	Backend       *BackendInfo           `protobuf:"bytes,3,opt,name=backend,proto3" json:"backend,omitempty"`
-	InstanceName  string                 `protobuf:"bytes,4,opt,name=instance_name,json=instanceName,proto3" json:"instance_name,omitempty"`
-	Capabilities  []Capability           `protobuf:"varint,5,rep,packed,name=capabilities,proto3,enum=threavia.backend.v1.Capability" json:"capabilities,omitempty"`
-	Features      *FeatureFlags          `protobuf:"bytes,6,opt,name=features,proto3" json:"features,omitempty"`
-	Capacity      *Capacity              `protobuf:"bytes,7,opt,name=capacity,proto3" json:"capacity,omitempty"`
-	ModelCatalog  *ModelCatalog          `protobuf:"bytes,8,opt,name=model_catalog,json=modelCatalog,proto3" json:"model_catalog,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Protocol     *ProtocolInfo          `protobuf:"bytes,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	Sdk          *SdkInfo               `protobuf:"bytes,2,opt,name=sdk,proto3" json:"sdk,omitempty"`
+	Backend      *BackendInfo           `protobuf:"bytes,3,opt,name=backend,proto3" json:"backend,omitempty"`
+	InstanceName string                 `protobuf:"bytes,4,opt,name=instance_name,json=instanceName,proto3" json:"instance_name,omitempty"`
+	Capabilities []Capability           `protobuf:"varint,5,rep,packed,name=capabilities,proto3,enum=threavia.backend.v1.Capability" json:"capabilities,omitempty"`
+	Features     *FeatureFlags          `protobuf:"bytes,6,opt,name=features,proto3" json:"features,omitempty"`
+	Capacity     *Capacity              `protobuf:"bytes,7,opt,name=capacity,proto3" json:"capacity,omitempty"`
+	ModelCatalog *ModelCatalog          `protobuf:"bytes,8,opt,name=model_catalog,json=modelCatalog,proto3" json:"model_catalog,omitempty"`
+	// The version of the provider's CLI, X.Y.Z as `claude --version` or
+	// `codex --version` reports it. Empty when unknown or not a CLI.
+	ProviderVersion string `protobuf:"bytes,9,opt,name=provider_version,json=providerVersion,proto3" json:"provider_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Hello) Reset() {
@@ -131,6 +134,13 @@ func (x *Hello) GetModelCatalog() *ModelCatalog {
 	return nil
 }
 
+func (x *Hello) GetProviderVersion() string {
+	if x != nil {
+		return x.ProviderVersion
+	}
+	return ""
+}
+
 type Heartbeat struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SentAt        *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`
@@ -192,9 +202,12 @@ type StatusUpdate struct {
 	// The models the backend offers now, when they changed since Hello: a model
 	// server whose models come and go without the backend restarting. Absent
 	// keeps the catalog Core already has.
-	ModelCatalog  *ModelCatalog `protobuf:"bytes,5,opt,name=model_catalog,json=modelCatalog,proto3" json:"model_catalog,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ModelCatalog *ModelCatalog `protobuf:"bytes,5,opt,name=model_catalog,json=modelCatalog,proto3" json:"model_catalog,omitempty"`
+	// The provider CLI's version, when it changed since Hello: a CLI that
+	// updated itself while the backend runs. Empty keeps the one Core has.
+	ProviderVersion string `protobuf:"bytes,6,opt,name=provider_version,json=providerVersion,proto3" json:"provider_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *StatusUpdate) Reset() {
@@ -260,6 +273,13 @@ func (x *StatusUpdate) GetModelCatalog() *ModelCatalog {
 		return x.ModelCatalog
 	}
 	return nil
+}
+
+func (x *StatusUpdate) GetProviderVersion() string {
+	if x != nil {
+		return x.ProviderVersion
+	}
+	return ""
 }
 
 // Complete quota-only snapshot, shaped as BackendQuotas in api/openapi.yaml.
@@ -2205,7 +2225,7 @@ var File_threavia_backend_v1_backend_proto protoreflect.FileDescriptor
 
 const file_threavia_backend_v1_backend_proto_rawDesc = "" +
 	"\n" +
-	"!threavia/backend/v1/backend.proto\x12\x13threavia.backend.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\"threavia/backend/v1/commands.proto\x1a threavia/backend/v1/common.proto\x1a threavia/backend/v1/events.proto\"\xde\x03\n" +
+	"!threavia/backend/v1/backend.proto\x12\x13threavia.backend.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\"threavia/backend/v1/commands.proto\x1a threavia/backend/v1/common.proto\x1a threavia/backend/v1/events.proto\"\x89\x04\n" +
 	"\x05Hello\x12=\n" +
 	"\bprotocol\x18\x01 \x01(\v2!.threavia.backend.v1.ProtocolInfoR\bprotocol\x12.\n" +
 	"\x03sdk\x18\x02 \x01(\v2\x1c.threavia.backend.v1.SdkInfoR\x03sdk\x12:\n" +
@@ -2214,10 +2234,11 @@ const file_threavia_backend_v1_backend_proto_rawDesc = "" +
 	"\fcapabilities\x18\x05 \x03(\x0e2\x1f.threavia.backend.v1.CapabilityR\fcapabilities\x12=\n" +
 	"\bfeatures\x18\x06 \x01(\v2!.threavia.backend.v1.FeatureFlagsR\bfeatures\x129\n" +
 	"\bcapacity\x18\a \x01(\v2\x1d.threavia.backend.v1.CapacityR\bcapacity\x12F\n" +
-	"\rmodel_catalog\x18\b \x01(\v2!.threavia.backend.v1.ModelCatalogR\fmodelCatalog\"{\n" +
+	"\rmodel_catalog\x18\b \x01(\v2!.threavia.backend.v1.ModelCatalogR\fmodelCatalog\x12)\n" +
+	"\x10provider_version\x18\t \x01(\tR\x0fproviderVersion\"{\n" +
 	"\tHeartbeat\x123\n" +
 	"\asent_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\x129\n" +
-	"\bcapacity\x18\x02 \x01(\v2\x1d.threavia.backend.v1.CapacityR\bcapacity\"\xf0\x02\n" +
+	"\bcapacity\x18\x02 \x01(\v2\x1d.threavia.backend.v1.CapacityR\bcapacity\"\x9b\x03\n" +
 	"\fStatusUpdate\x12E\n" +
 	"\x06status\x18\x01 \x01(\x0e2-.threavia.backend.v1.BackendOperationalStatusR\x06status\x12>\n" +
 	"\n" +
@@ -2225,7 +2246,8 @@ const file_threavia_backend_v1_backend_proto_rawDesc = "" +
 	"conditions\x129\n" +
 	"\bcapacity\x18\x03 \x01(\v2\x1d.threavia.backend.v1.CapacityR\bcapacity\x12V\n" +
 	"\x13provider_auth_state\x18\x04 \x01(\x0e2&.threavia.backend.v1.ProviderAuthStateR\x11providerAuthState\x12F\n" +
-	"\rmodel_catalog\x18\x05 \x01(\v2!.threavia.backend.v1.ModelCatalogR\fmodelCatalog\"B\n" +
+	"\rmodel_catalog\x18\x05 \x01(\v2!.threavia.backend.v1.ModelCatalogR\fmodelCatalog\x12)\n" +
+	"\x10provider_version\x18\x06 \x01(\tR\x0fproviderVersion\"B\n" +
 	"\vQuotaReport\x123\n" +
 	"\bsnapshot\x18\x01 \x01(\v2\x17.google.protobuf.StructR\bsnapshot\"\x8d\x01\n" +
 	"\bJobState\x12\x15\n" +

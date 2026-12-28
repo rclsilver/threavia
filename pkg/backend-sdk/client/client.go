@@ -68,9 +68,12 @@ type Client struct {
 	current *session
 
 	// catalogMu guards cfg.ModelCatalog, which UpdateModelCatalog replaces,
-	// and catalogChanged: Core has not been told about it yet.
-	catalogMu      sync.Mutex
-	catalogChanged bool
+	// and catalogChanged: Core has not been told about it yet. It guards the
+	// provider version the same way.
+	catalogMu              sync.Mutex
+	catalogChanged         bool
+	providerVersion        string
+	providerVersionChanged bool
 }
 
 // New builds a Client. The store provides the durable local state that lets the
@@ -275,18 +278,21 @@ func (c *Client) hello() *backendv1.BackendToCore {
 	c.catalogMu.Lock()
 	catalog := c.cfg.ModelCatalog
 	c.catalogChanged = false
+	providerVersion := c.providerVersion
+	c.providerVersionChanged = false
 	c.catalogMu.Unlock()
 	return &backendv1.BackendToCore{
 		Message: &backendv1.BackendToCore_Hello{
 			Hello: &backendv1.Hello{
-				Protocol:     &backendv1.ProtocolInfo{Version: ProtocolVersion},
-				Sdk:          &backendv1.SdkInfo{Name: SDKName, Version: SDKVersion},
-				Backend:      &backendv1.BackendInfo{Name: c.cfg.BackendName, Version: c.cfg.BackendVersion},
-				InstanceName: c.cfg.InstanceName,
-				Capabilities: c.cfg.Capabilities,
-				Features:     c.cfg.featureFlags(),
-				ModelCatalog: catalog,
-				Capacity:     c.capacity(),
+				Protocol:        &backendv1.ProtocolInfo{Version: ProtocolVersion},
+				Sdk:             &backendv1.SdkInfo{Name: SDKName, Version: SDKVersion},
+				Backend:         &backendv1.BackendInfo{Name: c.cfg.BackendName, Version: c.cfg.BackendVersion},
+				InstanceName:    c.cfg.InstanceName,
+				Capabilities:    c.cfg.Capabilities,
+				Features:        c.cfg.featureFlags(),
+				ModelCatalog:    catalog,
+				Capacity:        c.capacity(),
+				ProviderVersion: providerVersion,
 			},
 		},
 	}
@@ -459,6 +465,22 @@ func (c *Client) UpdateModelCatalog(catalog *backendv1.ModelCatalog) {
 	c.catalogChanged = true
 }
 
+// UpdateProviderVersion records the version of the provider's CLI. The next
+// status report carries it when it differs from what Core was last told, and
+// every Hello after it does. An empty version keeps the last one known.
+func (c *Client) UpdateProviderVersion(version string) {
+	if version == "" {
+		return
+	}
+	c.catalogMu.Lock()
+	defer c.catalogMu.Unlock()
+	if version == c.providerVersion {
+		return
+	}
+	c.providerVersion = version
+	c.providerVersionChanged = true
+}
+
 // SendStatus reports the backend operational status, conditions and provider
 // authentication state. OFFLINE is never reportable: Core infers it.
 func (c *Client) SendStatus(ctx context.Context, status backendv1.BackendOperationalStatus, providerAuth backendv1.ProviderAuthState, conditions ...*backendv1.Condition) error {
@@ -476,6 +498,10 @@ func (c *Client) SendStatus(ctx context.Context, status backendv1.BackendOperati
 	if changed {
 		update.ModelCatalog = c.cfg.ModelCatalog
 	}
+	versionChanged := c.providerVersionChanged
+	if versionChanged {
+		update.ProviderVersion = c.providerVersion
+	}
 	c.catalogMu.Unlock()
 	err := c.enqueue(ctx, &backendv1.BackendToCore{
 		Message: &backendv1.BackendToCore_StatusUpdate{StatusUpdate: update},
@@ -486,6 +512,13 @@ func (c *Client) SendStatus(ctx context.Context, status backendv1.BackendOperati
 		// carries the newer one.
 		if c.cfg.ModelCatalog == update.ModelCatalog {
 			c.catalogChanged = false
+		}
+		c.catalogMu.Unlock()
+	}
+	if versionChanged && err == nil {
+		c.catalogMu.Lock()
+		if c.providerVersion == update.ProviderVersion {
+			c.providerVersionChanged = false
 		}
 		c.catalogMu.Unlock()
 	}
