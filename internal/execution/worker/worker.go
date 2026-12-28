@@ -130,6 +130,9 @@ func (w *Worker) handle(ctx context.Context, method string, raw json.RawMessage)
 			result.ModelError = err.Error()
 		}
 		result.Quotas = w.provider.Quotas(ctx)
+		if source, ok := w.provider.(runner.ProviderVersionSource); ok {
+			result.ProviderVersion = source.ProviderVersion()
+		}
 		return result, nil
 	}
 	if w.options.Probe {

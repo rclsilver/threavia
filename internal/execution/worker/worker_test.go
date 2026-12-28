@@ -36,6 +36,7 @@ func (f *fakeNative) Models(context.Context) (*backendv1.ModelCatalog, error) {
 	return &backendv1.ModelCatalog{}, nil
 }
 func (f *fakeNative) Authenticated(context.Context) (bool, bool) { return true, true }
+func (f *fakeNative) ProviderVersion() string                    { return "0.180.0" }
 func (f *fakeNative) Quotas(context.Context) quotas.Status {
 	return quotas.Status{Availability: "UNSUPPORTED"}
 }
@@ -76,7 +77,7 @@ func (e *testExecutor) OpenJob(ctx context.Context, p runner.StartParams) (remot
 	return s, nil
 }
 func (e *testExecutor) Probe(context.Context) (protocol.Status, error) {
-	return protocol.Status{Available: true, Authenticated: true, AuthKnown: true}, nil
+	return protocol.Status{Available: true, Authenticated: true, AuthKnown: true, ProviderVersion: "0.180.0"}, nil
 }
 
 type recordingAsker struct {
@@ -263,8 +264,23 @@ func TestProbeWorkerRefusesJobExecution(t *testing.T) {
 		t.Fatal("probe accepted a job")
 	}
 	var status protocol.Status
-	if err := peer.Call(ctx, "status", nil, &status); err != nil || !status.Available || !status.Authenticated {
+	if err := peer.Call(ctx, "status", nil, &status); err != nil || !status.Available || !status.Authenticated || status.ProviderVersion != "0.180.0" {
 		t.Fatalf("probe failed: %v %+v", err, status)
+	}
+}
+
+// The backend learns the version of the CLI the execution pods run from its
+// last probe, the pods being where that CLI is.
+func TestRemoteRunnerReportsTheProbedCLIVersion(t *testing.T) {
+	r := remote.New(&testExecutor{t: t}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if got := r.ProviderVersion(); got != "" {
+		t.Fatalf("before a probe = %q", got)
+	}
+	if _, err := r.Models(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.ProviderVersion(); got != "0.180.0" {
+		t.Fatalf("after a probe = %q", got)
 	}
 }
 

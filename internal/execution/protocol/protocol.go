@@ -50,4 +50,7 @@ type Status struct {
 	Models                   *backendv1.ModelCatalog
 	ModelError               string
 	Quotas                   quotas.Status
+	// ProviderVersion is what the CLI in the execution pod reports, such as
+	// `codex --version`; empty when unknown.
+	ProviderVersion string `json:",omitempty"`
 }

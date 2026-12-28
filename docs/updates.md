@@ -39,7 +39,8 @@ its version.
 A backend reads `<cli> --version` when it starts, and again whenever the
 executable changes (another file behind the link, another size or
 modification time): Claude Code updating itself in place is seen within a
-minute, with the next status report, without restarting the backend. Core
+minute, with the next status report, without restarting the backend. A backend
+whose CLI runs in Kubernetes execution pods reads it from their probe. Core
 compares it with the version under npm's `latest` tag. A pre-release is
 older than its release. A model server such as Ollama is not compared.
 

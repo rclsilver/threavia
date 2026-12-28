@@ -107,6 +107,14 @@ func (r *Runner) Quotas(ctx context.Context) quotas.Status {
 	}
 	return s.Quotas
 }
+
+// ProviderVersion implements runner.ProviderVersionSource: the version of the
+// CLI the execution pods run, from the last probe rather than a new one.
+func (r *Runner) ProviderVersion() string {
+	r.probeMu.Lock()
+	defer r.probeMu.Unlock()
+	return r.probe.ProviderVersion
+}
 func (r *Runner) ValidatePolicy(p policy.Policy) error { return nil }
 func (r *Runner) UpdatePolicy(job string, p policy.Policy) {
 	r.mu.Lock()
