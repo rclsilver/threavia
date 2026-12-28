@@ -8,6 +8,8 @@ from one Threavia Core or from several at once.
 Each conversation, including a new session's draft, opens in its own locked
 editor group. Files, diffs and artifact previews open in a separate group;
 opening the same session again brings its existing conversation forward.
+Turn `threavia.conversations.ownGroup` off to open conversations as tabs of
+the active group instead, as on a small screen.
 
 The Memory view's **Switch Memory Scope…** button selects the current project
 or **Global** memory on a Core. Global facts survive deleting a project, and
@@ -301,6 +303,7 @@ both the sidebar and any open conversation for that Session.
 | `threavia.cores` | The Cores to connect to, each `{ id, name, url, project? }`. `id` is generated; `project` names the Project of that Core you work in (by name or id): listed first and expanded, pinned sessions from other Projects name theirs, and Tasks and Memory show it until you turn to another. Edited by the commands above, or by hand. |
 | `threavia.coreUrl`, `threavia.project` | Deprecated: moved into `threavia.cores` on the first start. |
 | `threavia.clientName` | How this editor appears in your list of devices. Defaults to `VS Code — <hostname>`. |
+| `threavia.conversations.ownGroup` | Open each conversation in its own locked editor group (default). Off: conversations, and the files, diffs and previews they open, become tabs of the active group. |
 | `threavia.notifications.attention` | Notify when an agent asks for an approval or an answer. |
 | `threavia.notifications.jobEnded` | Notify when work ends in a session that is not open. |
 

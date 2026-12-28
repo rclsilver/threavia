@@ -65,3 +65,8 @@ export function notifyJobEnded(): boolean {
 export function notifyAgentWarnings(): boolean {
   return vscode.workspace.getConfiguration('threavia').get<boolean>('notifications.agentWarnings', true);
 }
+
+/** Whether each conversation opens in its own locked editor group, or as a tab of the active one. */
+export function conversationsInOwnGroup(): boolean {
+  return vscode.workspace.getConfiguration('threavia').get<boolean>('conversations.ownGroup', true);
+}

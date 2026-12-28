@@ -13,12 +13,14 @@ const host = vi.hoisted(() => ({
   command: vi.fn<(name: string) => Promise<unknown>>(),
   create: vi.fn(),
   clipboard: vi.fn().mockResolvedValue(undefined),
+  ownGroup: true,
 }));
 
 vi.mock('vscode', () => ({
   Uri: { joinPath: (base: { path: string }, ...parts: string[]) => ({ toString: () => [base.path, ...parts].join('/') }) },
   commands: { executeCommand: host.command },
   env: { clipboard: { writeText: host.clipboard } },
+  workspace: { getConfiguration: () => ({ get: (key: string, fallback: unknown) => (key === 'conversations.ownGroup' ? host.ownGroup : fallback) }) },
   window: {
     createWebviewPanel: host.create,
     registerWebviewPanelSerializer: () => ({ dispose() {} }),
@@ -111,6 +113,7 @@ describe('conversation editor groups', () => {
   beforeEach(() => {
     host.groups = [];
     host.panels = [];
+    host.ownGroup = true;
     vi.clearAllMocks();
     group();
     host.command.mockImplementation((name) => {
@@ -201,6 +204,21 @@ describe('conversation editor groups', () => {
     expect(await artifactColumn()).toBe(3);
     expect(host.groups).toHaveLength(3);
     expect(host.groups[2].locked).toBe(false);
+  });
+
+  it('opens conversations and their files as tabs of the active group when they do not own one', async () => {
+    host.ownGroup = false;
+    host.groups[0].tabs.push({ label: 'file.ts' });
+    await conversations.open({ coreId: 'group-core', sessionId: 's1' });
+    await conversations.openDraft({ coreId: 'group-core', projectId: 'p1', projectName: 'Project', backendInstanceId: 'b1', backendName: 'Agent', workingDirectoryId: null });
+    host.panels[0].reveal();
+    host.panels[0].receive({ type: 'openPath', path: 'src/file.ts' });
+    await vi.waitFor(() => expect(openPath).toHaveBeenCalledWith('src/file.ts', expect.any(Function)));
+    const fileColumn = openPath.mock.calls[0][1] as () => Promise<vscode.ViewColumn>;
+    expect(await fileColumn()).toBe(1);
+    expect(host.groups.map((entry) => [entry.tabs.length, entry.locked])).toEqual([[3, false]]);
+    expect(host.command).not.toHaveBeenCalledWith('workbench.action.newGroupRight');
+    expect(host.command).not.toHaveBeenCalledWith('workbench.action.lockEditorGroup');
   });
 
   it('locks a conversation again when revealed without toggling it off', async () => {

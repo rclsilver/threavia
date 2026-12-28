@@ -1260,6 +1260,11 @@
           "markdownDescription": "How this editor is named in your list of devices. Empty uses `VS Code — <hostname>`.",
           "scope": "application"
         },
+        "threavia.conversations.ownGroup": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Open each conversation in its own locked editor group, with files, diffs and previews kept out of it. Turn off to open conversations, and what they open, as tabs of the active group, as on a small screen."
+        },
         "threavia.notifications.attention": {
           "type": "boolean",
           "default": true,
