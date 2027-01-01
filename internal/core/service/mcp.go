@@ -241,7 +241,8 @@ func (s *Service) McpResponse(_ context.Context, id domain.BackendInstanceID, r 
 	}
 }
 
-// MCPBackend forwards explicit owner operations; it never accepts secret values.
+// MCPBackend forwards explicit owner operations. Client secrets cross only this
+// transient channel; they are never declarations, events or Job context.
 func (s *Service) MCPBackend(ctx context.Context, i auth.Identity, backend domain.BackendInstanceID, operation, serverID string, input map[string]any) (map[string]any, error) {
 	b, err := s.store.GetBackendInstance(ctx, i.UserID, backend)
 	if err != nil {
@@ -250,7 +251,7 @@ func (s *Service) MCPBackend(ctx context.Context, i auth.Identity, backend domai
 	if !b.HasFeature(domain.FeatureExternalMCP) {
 		return nil, fmt.Errorf("%w: update this backend to manage external MCP servers", ErrInvalid)
 	}
-	if operation != "probe" && operation != "auth_start" && operation != "auth_finish" && operation != "logout" && operation != "import" {
+	if operation != "probe" && operation != "auth_start" && operation != "auth_finish" && operation != "logout" && operation != "import" && operation != "oauth_client" {
 		return nil, fmt.Errorf("%w: unknown MCP operation", ErrInvalid)
 	}
 	payload := map[string]any{}
@@ -261,16 +262,32 @@ func (s *Service) MCPBackend(ctx context.Context, i auth.Identity, backend domai
 		if err != nil {
 			return nil, translate(err)
 		}
+		if operation == "oauth_client" {
+			action, _ := input["clientAction"].(string)
+			secret, _ := input["clientSecret"].(string)
+			if action != "inspect" && action != "replace" && action != "remove" || action == "replace" && (secret == "" || len(secret) > 8192 || !v.OAuth || v.Transport != "http" || v.OAuthClientID == "") || action != "replace" && secret != "" {
+				return nil, fmt.Errorf("%w: invalid OAuth client credential operation", ErrInvalid)
+			}
+			if action != "inspect" && input["declarationRevision"] != v.Revision {
+				return nil, fmt.Errorf("%w: reload the declaration before changing OAuth client credentials", ErrConflict)
+			}
+		}
 		data, _ := json.Marshal(v)
 		_ = json.Unmarshal(data, &payload)
 	}
-	// Only auth codes/state cross this channel transiently; they are not persisted.
+	// Auth codes/state and client credential updates cross this channel only
+	// transiently. None of them are persisted by Core.
 	if operation == "auth_finish" {
 		payload["response"] = input["response"]
 		payload["state"] = input["state"]
 	}
 	if operation == "auth_start" {
 		payload["redirectUri"] = input["redirectUri"]
+	}
+	if operation == "oauth_client" {
+		for _, key := range []string{"clientAction", "clientSecret", "issuer", "tokenEndpoint"} {
+			payload[key] = input[key]
+		}
 	}
 	conn, ok := s.backends.Lookup(backend)
 	if !ok {

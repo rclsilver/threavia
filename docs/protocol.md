@@ -482,11 +482,27 @@ backend proxies explicitly selected tools and independently enforces current
 policy, original tool identity and mandatory write validation.
 
 `McpRequest` / `McpResponse` are correlated backend-local owner operations:
-`probe`, `import`, `auth_start`, `auth_finish`, `logout`. Responses are accepted
-only from the backend bound to that request. OAuth codes/state are transient;
-credentials stay backend-local. Unsupported backends return an explicit error.
+`probe`, `import`, `auth_start`, `auth_finish`, `logout`, `oauth_client`. Responses
+are accepted only from the backend bound to that request. OAuth codes/state and
+client-secret updates are transient; credentials stay backend-local. Unsupported
+backends return an explicit error.
 Requests execute outside the stream reader, with bounded waits. See [MCP](mcp.md)
 for supported transports, configuration, authentication and failure behavior.
+
+`oauth_client` carries the portable declaration plus `clientAction` (`inspect`,
+`replace`, `remove`). `replace` also carries the human-reviewed `issuer` and
+`tokenEndpoint` and a write-only `clientSecret`. Core checks ownership and the
+HTTP request's `declarationRevision` before forwarding a mutation. The backend
+rediscovers the provider without credentials, rejects a changed reviewed target,
+and stores a private binding to the MCP URL, client ID, issuer, token endpoint
+and supported authentication method. `inspect` returns only `configured`,
+`matches`, `issuer`, `tokenEndpoint` and `authenticationMethod`; `remove` returns
+`configured: false`. Never log request input or echo provider token errors.
+These credential operations are not agent tools or JobEvents and must not enter
+replay queues, snapshots, project context or provider configuration. Replacement
+and removal invalidate existing grants/pending sign-in; logout preserves the
+client binding while removing account tokens. Only pinned token requests can
+use the secret, with redirects disabled and without authentication-style probing.
 
 ### Session-owned background monitors
 

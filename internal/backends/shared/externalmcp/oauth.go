@@ -21,18 +21,20 @@ import (
 )
 
 type grant struct {
-	Generation string        `json:"generation"`
-	URL        string        `json:"url"`
-	Issuer     string        `json:"issuer"`
-	Config     oauth2.Config `json:"config"`
-	Token      *oauth2.Token `json:"token"`
+	Client     *clientCredential `json:"client,omitempty"`
+	Generation string            `json:"generation"`
+	URL        string            `json:"url"`
+	Issuer     string            `json:"issuer"`
+	Config     oauth2.Config     `json:"config"`
+	Token      *oauth2.Token     `json:"token"`
 }
 type authFlow struct {
-	server   mcpconfig.Server
-	issuer   string
-	config   oauth2.Config
-	verifier string
-	expiry   time.Time
+	clientGeneration string
+	server           mcpconfig.Server
+	issuer           string
+	config           oauth2.Config
+	verifier         string
+	expiry           time.Time
 }
 
 var authMu sync.Mutex
@@ -105,7 +107,17 @@ func (s *savedSource) Token() (*oauth2.Token, error) {
 		return nil, fmt.Errorf("MCP account credentials changed; start a new Job to use the new connection")
 	}
 	refreshHTTP := *authHTTP
-	refreshHTTP.Transport = resourceTokenTransport{resource: s.server.URL, base: http.DefaultTransport}
+	if g.Client != nil && !g.Client.matches(s.server) {
+		return nil, fmt.Errorf("OAuth client configuration changed; reconnect this server")
+	}
+	if g.Client != nil && (g.Config.Endpoint.TokenURL != g.Client.TokenEndpoint || g.Config.ClientID != g.Client.ClientID || g.Issuer != g.Client.Issuer) {
+		return nil, fmt.Errorf("OAuth grant does not match the saved client")
+	}
+	base := authHTTP.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	refreshHTTP.Transport = resourceTokenTransport{resource: s.server.URL, endpoint: g.Config.Endpoint.TokenURL, base: base}
 	t, e := g.Config.TokenSource(context.WithValue(s.ctx, oauth2.HTTPClient, &refreshHTTP), g.Token).Token()
 	if e != nil {
 		return nil, fmt.Errorf("MCP authentication expired; reconnect this server")
@@ -120,13 +132,17 @@ func (s *savedSource) Token() (*oauth2.Token, error) {
 }
 
 // resourceTokenTransport binds refresh requests to the same MCP resource as login.
-// This client is used only by the public-client token source, never by MCP calls.
+// This client is used only by the OAuth token source, never by MCP calls.
 type resourceTokenTransport struct {
 	resource string
+	endpoint string
 	base     http.RoundTripper
 }
 
 func (t resourceTokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.String() != t.endpoint || !secureURL(t.endpoint) {
+		return nil, fmt.Errorf("OAuth token endpoint changed")
+	}
 	if req.Body == nil {
 		return nil, fmt.Errorf("OAuth refresh body missing")
 	}
@@ -161,7 +177,7 @@ func tokenTransport(ctx context.Context, root string, v mcpconfig.Server) (http.
 }
 func secureURL(raw string) bool {
 	u, e := url.Parse(raw)
-	return e == nil && u.User == nil && u.Host != "" && (u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")))
+	return e == nil && u.User == nil && u.Host != "" && u.Fragment == "" && (u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")))
 }
 
 var authHTTP = &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
@@ -193,9 +209,29 @@ func authJSON(ctx context.Context, method, endpoint string, body any, out any) e
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
 }
-func StartAuth(ctx context.Context, v mcpconfig.Server, redirect string) (map[string]any, error) {
-	if !v.OAuth || v.Transport != "http" || !secureURL(redirect) {
-		return nil, fmt.Errorf("OAuth requires an HTTP server and an HTTPS client callback")
+
+type authorizationMetadata struct {
+	Issuer        string   `json:"issuer"`
+	Authorization string   `json:"authorization_endpoint"`
+	Token         string   `json:"token_endpoint"`
+	Registration  string   `json:"registration_endpoint"`
+	Challenges    []string `json:"code_challenge_methods_supported"`
+	Methods       []string `json:"token_endpoint_auth_methods_supported"`
+}
+
+func canonicalIssuer(raw string) string {
+	// Google's protected-resource document and OIDC discovery differ here.
+	// All other issuer identifiers retain the existing exact comparison.
+	if raw == "https://accounts.google.com/" {
+		return "https://accounts.google.com"
+	}
+	return raw
+}
+
+func discoverOAuth(ctx context.Context, v mcpconfig.Server) (authorizationMetadata, []string, error) {
+	var a authorizationMetadata
+	if !v.OAuth || v.Transport != "http" || !secureURL(v.URL) {
+		return a, nil, fmt.Errorf("OAuth requires an HTTP server with a secure URL")
 	}
 	u, _ := url.Parse(v.URL)
 	resource := *u
@@ -208,32 +244,30 @@ func StartAuth(ctx context.Context, v mcpconfig.Server, redirect string) (map[st
 	if err := authJSON(ctx, "GET", resource.String(), nil, &meta); err != nil {
 		resource.Path = "/.well-known/oauth-protected-resource"
 		if err = authJSON(ctx, "GET", resource.String(), nil, &meta); err != nil {
-			return nil, err
+			return a, nil, err
 		}
 	}
 	if meta.Resource != v.URL || len(meta.Issuers) == 0 {
-		return nil, fmt.Errorf("resource metadata must match the MCP URL and advertise an issuer")
+		return a, nil, fmt.Errorf("resource metadata must match the MCP URL and advertise an issuer")
 	}
-	issuer := meta.Issuers[0]
+	issuer := canonicalIssuer(meta.Issuers[0])
 	if !secureURL(issuer) {
-		return nil, fmt.Errorf("invalid OAuth issuer")
+		return a, nil, fmt.Errorf("invalid OAuth issuer")
 	}
 	iu, _ := url.Parse(issuer)
 	endpoint := *iu
 	endpoint.Path = "/.well-known/oauth-authorization-server" + strings.TrimRight(iu.Path, "/")
-	var a struct {
-		Issuer        string   `json:"issuer"`
-		Authorization string   `json:"authorization_endpoint"`
-		Token         string   `json:"token_endpoint"`
-		Registration  string   `json:"registration_endpoint"`
-		Challenges    []string `json:"code_challenge_methods_supported"`
-	}
 	if err := authJSON(ctx, "GET", endpoint.String(), nil, &a); err != nil {
-		return nil, err
+		endpoint.Path = strings.TrimRight(iu.Path, "/") + "/.well-known/openid-configuration"
+		a = authorizationMetadata{}
+		if err := authJSON(ctx, "GET", endpoint.String(), nil, &a); err != nil {
+			return a, nil, err
+		}
 	}
-	if a.Issuer != issuer || !secureURL(a.Authorization) || !secureURL(a.Token) {
-		return nil, fmt.Errorf("authorization metadata issuer or endpoints are invalid")
+	if canonicalIssuer(a.Issuer) != issuer || !secureURL(a.Authorization) || !secureURL(a.Token) {
+		return a, nil, fmt.Errorf("authorization metadata issuer or endpoints are invalid")
 	}
+	a.Issuer = issuer
 	supported := false
 	for _, m := range a.Challenges {
 		if m == "S256" {
@@ -241,7 +275,38 @@ func StartAuth(ctx context.Context, v mcpconfig.Server, redirect string) (map[st
 		}
 	}
 	if !supported {
-		return nil, fmt.Errorf("OAuth server must support PKCE S256")
+		return a, nil, fmt.Errorf("OAuth server must support PKCE S256")
+	}
+	return a, meta.Scopes, nil
+}
+
+// StartAuth preserves the public-client entry point for callers without local state.
+func StartAuth(ctx context.Context, v mcpconfig.Server, redirect string) (map[string]any, error) {
+	return StartAuthOnBackend(ctx, "", v, redirect)
+}
+func StartAuthOnBackend(ctx context.Context, root string, v mcpconfig.Server, redirect string) (map[string]any, error) {
+	if !secureURL(redirect) {
+		return nil, fmt.Errorf("OAuth requires an HTTPS client callback")
+	}
+	a, scopes, err := discoverOAuth(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	g, err := readGrant(root, v.ID)
+	if err != nil {
+		return nil, err
+	}
+	style := oauth2.AuthStyleInParams
+	secret, generation := "", ""
+	if g.Client != nil {
+		c := g.Client
+		if !c.matches(v) || c.Issuer != a.Issuer || c.TokenEndpoint != a.Token || !supportsClientMethod(a.Methods, c.Method) {
+			return nil, fmt.Errorf("OAuth provider or client changed; review and replace or remove the saved client secret")
+		}
+		secret, generation = c.Secret, c.Generation
+		if c.Method == "client_secret_basic" {
+			style = oauth2.AuthStyleInHeader
+		}
 	}
 	clientID := v.OAuthClientID
 	if clientID == "" {
@@ -260,7 +325,7 @@ func StartAuth(ctx context.Context, v mcpconfig.Server, redirect string) (map[st
 		}
 		clientID = registration.ID
 	}
-	config := oauth2.Config{ClientID: clientID, RedirectURL: redirect, Scopes: meta.Scopes, Endpoint: oauth2.Endpoint{AuthURL: a.Authorization, TokenURL: a.Token, AuthStyle: oauth2.AuthStyleInParams}}
+	config := oauth2.Config{ClientID: clientID, ClientSecret: secret, RedirectURL: redirect, Scopes: scopes, Endpoint: oauth2.Endpoint{AuthURL: a.Authorization, TokenURL: a.Token, AuthStyle: style}}
 	state := random()
 	verifier := oauth2.GenerateVerifier()
 	authMu.Lock()
@@ -269,9 +334,13 @@ func StartAuth(ctx context.Context, v mcpconfig.Server, redirect string) (map[st
 			delete(flows, key)
 		}
 	}
-	flows[state] = authFlow{server: v, issuer: issuer, config: config, verifier: verifier, expiry: time.Now().Add(10 * time.Minute)}
+	flows[state] = authFlow{server: v, issuer: a.Issuer, config: config, verifier: verifier, expiry: time.Now().Add(10 * time.Minute), clientGeneration: generation}
 	authMu.Unlock()
-	return map[string]any{"state": state, "authorizationUrl": config.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("resource", v.URL)), "expiresIn": 600}, nil
+	options := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("resource", v.URL)}
+	if a.Issuer == "https://accounts.google.com" {
+		options = append(options, oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent"))
+	}
+	return map[string]any{"state": state, "authorizationUrl": config.AuthCodeURL(state, options...), "expiresIn": 600}, nil
 }
 func FinishAuth(ctx context.Context, root string, v mcpconfig.Server, state, response string) (map[string]any, error) {
 	u, err := url.Parse(response)
@@ -292,18 +361,29 @@ func FinishAuth(ctx context.Context, root string, v mcpconfig.Server, state, res
 	if u.Scheme != expected.Scheme || u.Host != expected.Host || u.Path != expected.Path {
 		return nil, fmt.Errorf("OAuth callback does not match")
 	}
-	if iss := q.Get("iss"); iss != "" && iss != f.issuer {
+	if iss := q.Get("iss"); iss != "" && canonicalIssuer(iss) != f.issuer {
 		return nil, fmt.Errorf("OAuth issuer mismatch")
+	}
+	lock, _ := refreshLocks.LoadOrStore(tokenPath(root, v.ID), &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	defer lock.(*sync.Mutex).Unlock()
+	g, err := readGrant(root, v.ID)
+	if err != nil {
+		return nil, err
+	}
+	generation := ""
+	if g.Client != nil {
+		generation = g.Client.Generation
+	}
+	if generation != f.clientGeneration {
+		return nil, fmt.Errorf("OAuth client credentials changed; start a new connection")
 	}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, authHTTP)
 	token, err := f.config.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(f.verifier), oauth2.SetAuthURLParam("resource", v.URL))
 	if err != nil {
 		return nil, fmt.Errorf("OAuth token exchange failed; start a new connection")
 	}
-	lock, _ := refreshLocks.LoadOrStore(tokenPath(root, v.ID), &sync.Mutex{})
-	lock.(*sync.Mutex).Lock()
-	defer lock.(*sync.Mutex).Unlock()
-	if err = writeGrant(root, v, grant{Generation: random(), URL: v.URL, Issuer: f.issuer, Config: f.config, Token: token}); err != nil {
+	if err = writeGrant(root, v, grant{Client: g.Client, Generation: random(), URL: v.URL, Issuer: f.issuer, Config: f.config, Token: token}); err != nil {
 		return nil, fmt.Errorf("could not save credentials on this backend")
 	}
 	return map[string]any{"state": "AUTHENTICATED"}, nil
@@ -312,11 +392,9 @@ func Logout(root string, v mcpconfig.Server) error {
 	lock, _ := refreshLocks.LoadOrStore(tokenPath(root, v.ID), &sync.Mutex{})
 	lock.(*sync.Mutex).Lock()
 	defer lock.(*sync.Mutex).Unlock()
-	credentialMu.Lock()
-	defer credentialMu.Unlock()
-	err := os.Remove(tokenPath(root, v.ID))
-	if os.IsNotExist(err) {
-		return nil
+	g, err := readGrant(root, v.ID)
+	if err != nil {
+		return err
 	}
-	return err
+	return writeGrant(root, v, grant{Client: g.Client, Generation: random()})
 }

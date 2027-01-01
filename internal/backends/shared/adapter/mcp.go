@@ -32,7 +32,10 @@ func (a *Adapter) OnMCPRequest(ctx context.Context, req *backendv1.McpRequest) *
 		case "probe":
 			result, err = external.Probe(ctx, v, a.mcpRoot(), a.cfg.Provider.DefaultWorkingDirectory)
 		case "auth_start":
-			result, err = external.StartAuth(ctx, v, fmt.Sprint(input["redirectUri"]))
+			result, err = external.StartAuthOnBackend(ctx, a.mcpRoot(), v, fmt.Sprint(input["redirectUri"]))
+		case "oauth_client":
+			value := func(key string) string { s, _ := input[key].(string); return s }
+			result, err = external.OAuthClient(ctx, a.mcpRoot(), v, value("clientAction"), value("clientSecret"), value("issuer"), value("tokenEndpoint"))
 		case "auth_finish":
 			result, err = external.FinishAuth(ctx, a.mcpRoot(), v, fmt.Sprint(input["state"]), fmt.Sprint(input["response"]))
 		case "logout":

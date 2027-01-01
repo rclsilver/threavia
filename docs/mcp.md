@@ -100,16 +100,118 @@ Tokens and refreshed grants are stored in a private `mcp-tokens` directory next
 to backend state, with directory mode 0700 and file mode 0600. The sign-in link
 expires after ten minutes and the response can only be used once.
 
-The initial implementation supports public OAuth clients, protected-resource
-metadata, authorization-server metadata and PKCE S256. Use `oauthClientId` for a
-pre-registered public client, otherwise the provider must allow dynamic client
-registration. Register the exact callback `<Core origin>/settings/mcp` with the
-provider when required. Confidential clients, device authorization and legacy
-SSE are not supported in this version. Header references remain an alternative
+Public and optionally confidential OAuth clients are supported, with protected-resource
+metadata, authorization-server metadata (or OpenID Connect discovery) and PKCE S256.
+Use the **Registered OAuth client ID** field for a pre-registered client; leave
+it empty for dynamic public registration. Register the exact callback
+`<Core origin>/settings/mcp` with the provider when required. Device authorization
+and legacy SSE are not supported. Header references remain an alternative
 for existing API-key/token authentication. A sign-in is backend-local; moving
 to another backend does not transfer its credentials. Disconnecting credentials takes
 effect immediately on that backend. Reconnecting an account does not silently
 switch the identity of existing Jobs: they must start a new Job to use it.
+
+### Optional confidential client secret
+
+Save the declaration with `oauth: true`, transport `http` and a registered
+`oauthClientId`. Select the execution backend, then choose **OAuth client
+credentials…** in the server's actions menu. Inspect the displayed issuer and
+token endpoint, enter the optional secret in its password field, explicitly
+trust the displayed target, and choose **Save / replace client secret**. No
+secret is needed for a public client. VS Code provides the equivalent native
+**Configure OAuth client credentials** action under **Manage MCP Servers**.
+
+The saved secret is write-only. Editing a declaration or choosing **Keep
+credentials and close** preserves it; there is no placeholder value to copy
+back. **Remove client secret…** explicitly removes it after confirmation.
+Replacement and removal invalidate the saved tokens and pending authorizations
+on that backend. Reconnect afterwards. **Disconnect account** removes the tokens
+while preserving the configured client secret for the next connection.
+
+The secret uses the existing private backend `mcp-tokens` storage: atomic 0600
+files in a 0700 directory, protected by filesystem access permissions, like
+OAuth grants (not a new encryption-at-rest mechanism). Keep that state volume
+private and protect its backups. Core forwards credential updates transiently
+over its authenticated control connection; it never stores them in PostgreSQL,
+events, exports, declarations, agent configuration or prompts, nor returns them
+through the API. Provision each backend separately. Removing a declaration
+still does not remove its backend-local credentials: remove the secret and
+disconnect on each backend first when retiring a connection.
+
+Saving binds the secret to the exact MCP URL, registered client ID, issuer and
+reviewed token endpoint. A different URL/client ID or changed discovery cannot
+reuse it: inspect and explicitly replace or remove the secret. The backend
+selects an advertised `client_secret_post` or `client_secret_basic` method;
+omitted methods default to Basic per RFC 8414. Unsupported methods are rejected,
+and authentication styles are never probed with the secret. Exchanges and
+refreshes prohibit redirects; refreshes continue using the pinned token endpoint
+without rediscovery. PKCE S256, state, one-use codes, callback and resource
+binding remain in force.
+
+The owner-only backend API operation is `oauth_client` on
+`POST /api/v1/backends/{backendId}/mcp`, with `serverId` and `clientAction`:
+`inspect` returns only presence/binding information and discovered endpoints;
+`replace` takes a write-only `clientSecret`, the inspected `issuer` and
+`tokenEndpoint`, and the current `declarationRevision`; `remove` takes the
+current `declarationRevision` and no secret. Omit the credential operation to
+preserve the existing value. A stale revision is rejected. Agent tools only
+manage portable declarations and cannot read or configure these secrets.
+
+### Google Tasks with a personal Google account
+
+Follow Google's [Configure the Google Tasks MCP server](https://developers.google.com/workspace/tasks/guides/configure-mcp-server)
+guide. No gateway, extra MCP process or static access token is needed.
+
+1. Use Google's **personal mode** onboarding for a client restricted to your
+   own Google account. It configures consent and enables Workspace MCP services.
+   For manual setup, enable `tasksmcp.googleapis.com` in your Google Cloud
+   project; the separate Google Tasks API is not required. Set up External
+   consent and add your account as a test user when applicable.
+2. Create an OAuth client of type **Web application**, with **Use this client
+   for an AI-powered agent** enabled. This checkbox is required for delegated
+   Tasks MCP access. Register your own exact Threavia callback, for example
+   `https://threavia.example.test/settings/mcp` (replace the illustrative host
+   with your Core origin). Do not use Google's examples for other MCP hosts or
+   the OIDC login callback of Threavia itself. Google requires an allowed public
+   HTTPS redirect domain for a remote Web client; local development follows
+   Google's localhost exceptions. Personal onboarding already creates the client.
+3. Add a Threavia HTTP declaration with URL
+   `https://tasksmcp.googleapis.com/mcp/v1`, `oauth: true`, the registered
+   client ID, initially empty `tools` and `readTools`, and the other standard
+   declaration flags. Save it, then configure the client secret on the selected
+   backend as above. The expected issuer is `https://accounts.google.com` and
+   token endpoint is `https://oauth2.googleapis.com/token`.
+4. Choose **Connect account…**. Threavia requests the API scopes advertised by
+   the resource (currently `https://www.googleapis.com/auth/tasks` and
+   `https://www.googleapis.com/auth/tasks.readonly`), PKCE, and, for the Google
+   issuer only, `access_type=offline` and `prompt=consent`. The latter permits a
+   refresh token even after a previous authorization. Other providers receive
+   neither additional parameter. Google resource discovery's trailing slash
+   on the issuer is reconciled specifically with Google's OIDC document;
+   other issuer comparisons remain exact.
+5. After sign-in, review discovery, select exact tools, explicitly classify
+   trusted reads, and enable the server in the intended projects. Writes retain
+   Threavia's existing approval rules. Access and refresh tokens stay on the
+   backend, and refresh tokens are retained when Google omits a replacement.
+
+Real-account consent and actual Tasks calls must still be verified by the
+operator; automated Google tests use only intercepted requests and fictitious
+credentials. Google policy, availability, consent verification, revocation and
+refresh-token lifetimes remain Google's responsibility. Manual External apps
+in Testing can have short-lived refresh tokens; reconnect or complete the
+appropriate publication process when Google requires it. Personal mode is
+single-account; use manual setup for multiple users or narrower service/scope
+selection. Threavia currently requests advertised resource scopes rather than
+providing a separate scope picker.
+
+Google's guide also describes tools that require interactive **MCP form
+elicitation**. Threavia does not currently implement that protocol capability;
+its ordinary tool approval dialog does not replace provider-side elicitation.
+Such operations can fail even with valid OAuth. Read/discovery compatibility
+does not establish that every Google Tasks operation is usable. The guide
+does not specify numerical quotas; account/admin policies and service limits
+still apply. External MCP content is untrusted and must not override session
+instructions or grant authorization.
 
 ## Startup and recovery
 
@@ -138,9 +240,12 @@ lowercase letters, digits and underscores and start with a letter.
 The Web client supplies full configuration, import preview, discovery,
 authentication and project/session selection. VS Code provides **Threavia:
 Manage MCP Servers** with native list, project activation, session selection
-and connection diagnostics, plus a link to full Web configuration. Existing
+and connection diagnostics, native registered-client/secret configuration,
+plus a link to full Web configuration. Existing
 conversation approvals work in both clients. The browser-only demo uses
-invented declarations and simulated diagnostics; OAuth is unavailable there.
+invented declarations and simulated diagnostics. Client credential management
+simulates only a binding/presence flag, never retaining the submitted secret;
+actual OAuth sign-in is unavailable there.
 
 Agents can manage declarations with `mcp_server_list`, `mcp_server_add`,
 `mcp_server_update`, `mcp_server_delete` and `mcp_server_bind`. Mutations require

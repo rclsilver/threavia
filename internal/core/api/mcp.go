@@ -67,17 +67,22 @@ func (h *handler) registerMCP(mux *http.ServeMux) {
 	})
 	h.handle(mux, "POST /api/v1/backends/{backendId}/mcp", func(w http.ResponseWriter, r *http.Request, i auth.Identity) {
 		v, ok := decode[struct {
-			Operation   string `json:"operation"`
-			ServerID    string `json:"serverId"`
-			Source      string `json:"source"`
-			RedirectURI string `json:"redirectUri"`
-			Response    string `json:"response"`
-			State       string `json:"state"`
+			Operation           string `json:"operation"`
+			ServerID            string `json:"serverId"`
+			Source              string `json:"source"`
+			RedirectURI         string `json:"redirectUri"`
+			Response            string `json:"response"`
+			State               string `json:"state"`
+			ClientAction        string `json:"clientAction"`
+			ClientSecret        string `json:"clientSecret"`
+			Issuer              string `json:"issuer"`
+			TokenEndpoint       string `json:"tokenEndpoint"`
+			DeclarationRevision int64  `json:"declarationRevision"`
 		}](w, r)
 		if !ok {
 			return
 		}
-		out, e := h.svc.MCPBackend(r.Context(), i, domain.BackendInstanceID(r.PathValue("backendId")), v.Operation, v.ServerID, map[string]any{"source": v.Source, "redirectUri": v.RedirectURI, "response": v.Response, "state": v.State})
+		out, e := h.svc.MCPBackend(r.Context(), i, domain.BackendInstanceID(r.PathValue("backendId")), v.Operation, v.ServerID, map[string]any{"source": v.Source, "redirectUri": v.RedirectURI, "response": v.Response, "state": v.State, "clientAction": v.ClientAction, "clientSecret": v.ClientSecret, "issuer": v.Issuer, "tokenEndpoint": v.TokenEndpoint, "declarationRevision": v.DeclarationRevision})
 		if e != nil {
 			h.fail(w, e)
 			return

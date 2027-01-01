@@ -6,6 +6,7 @@ let servers: MCPServer[] = [initial];
 const bindings: Record<string, MCPBinding[]> = {};
 const restrictions: Record<string, string[] | null> = {};
 let next = 2;
+const clientSecrets = new Map<string, { url?: string; clientId?: string }>(); // Binding only; never retain the submitted value.
 type Body = Record<string, unknown>;
 const missing = () => { throw new ApiError(404, 'not_found', 'This MCP server was not found'); };
 export function demoMCP(action: string, id: string, body: Body): unknown {
@@ -27,6 +28,19 @@ export function demoMCP(action: string, id: string, body: Body): unknown {
     case 'restriction': return { restricted: restrictions[id] != null, serverIds: restrictions[id] ?? null } satisfies MCPRestriction;
     case 'restrict': restrictions[id] = body.serverIds as string[] | null; return;
     case 'operation':
+      if (body.operation === 'oauth_client') {
+        const server = servers.find(s => s.id === body.serverId); if (!server) return missing();
+        const key = `${id}:${server.id}`;
+        if (body.clientAction !== 'inspect' && body.declarationRevision !== server.revision) throw new ApiError(409, 'conflict', 'Reload the latest declaration before changing credentials');
+        if (body.clientAction === 'replace') {
+          if (!server.oauth || !server.oauthClientId || server.transport !== 'http' || !body.clientSecret || body.issuer !== 'https://accounts.example.test' || body.tokenEndpoint !== 'https://accounts.example.test/token') throw new ApiError(400, 'invalid_request', 'Review the registered client and token endpoint first');
+          clientSecrets.set(key, { url: server.url, clientId: server.oauthClientId });
+        }
+        else if (body.clientAction === 'remove') clientSecrets.delete(key);
+        else if (body.clientAction !== 'inspect') throw new ApiError(400, 'invalid_request', 'Unknown OAuth client action');
+        const saved = clientSecrets.get(key);
+        return { configured: !!saved, matches: !saved || saved.url === server.url && saved.clientId === server.oauthClientId, issuer: 'https://accounts.example.test', tokenEndpoint: 'https://accounts.example.test/token', authenticationMethod: 'client_secret_post' };
+      }
       if (body.operation === 'import') return { preview: true, servers: [{ declaration: { ...initial, id: undefined, revision: undefined, name: 'imported_docs', tools: [], readTools: [], enabled: false }, notes: ['Fictitious import preview; no backend files were read.'] }] };
       if (body.operation === 'probe') { if (!servers.some(s => s.id === body.serverId)) return missing(); return { state: 'CONNECTED', serverId: body.serverId, tools: [{ name: 'search_docs', description: 'Fictitious documentation search for trying explicit tool selection.' }, { name: 'publish_note', description: 'Fictitious write tool requiring approval.' }], resources: true, prompts: false }; }
       throw new ApiError(503, 'unavailable', 'OAuth sign-in is unavailable in the browser-only demo');

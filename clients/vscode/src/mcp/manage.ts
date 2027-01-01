@@ -10,11 +10,12 @@ type Restriction = components['schemas']['MCPRestriction'];
 /** Native selection and diagnostics. Complete configuration stays in Web. */
 export async function manageMCP(core: Core) {
   for (;;) {
-    const action = await vscode.window.showQuickPick(['List servers and test a connection', 'Activate servers in a project', 'Restrict servers for a session', 'Open MCP configuration in Web', 'Manage incoming MCP access in Web'], { title: 'MCP servers', ignoreFocusOut: true });
+    const action = await vscode.window.showQuickPick(['List servers and test a connection', 'Configure OAuth client credentials', 'Activate servers in a project', 'Restrict servers for a session', 'Open MCP configuration in Web', 'Manage incoming MCP access in Web'], { title: 'MCP servers', ignoreFocusOut: true });
     if (!action) return;
     if (action === 'Manage incoming MCP access in Web') { await vscode.env.openExternal(vscode.Uri.parse(core.setting.url + '/settings/control')); continue; }
     if (action === 'Open MCP configuration in Web') { await vscode.env.openExternal(vscode.Uri.parse(core.setting.url + '/settings/mcp')); continue; }
     const { items: servers } = await core.client.get<{ items: Server[] }>('/api/v1/me/mcp');
+    if (action === 'Configure OAuth client credentials') { await configureOAuthClient(core, servers); continue; }
     if (action === 'List servers and test a connection') {
       const selected = await vscode.window.showQuickPick(servers.map(s => ({ label: s.name, description: `${s.transport} · ${s.enabled ? 'enabled' : 'disabled'}`, detail: `${s.tools.length} selected tools · credentials belong to each backend`, server: s })), { title: 'MCP server to inspect', ignoreFocusOut: true });
       if (!selected) continue;
@@ -42,4 +43,31 @@ export async function manageMCP(core: Core) {
     }
     void vscode.window.showInformationMessage('MCP selection saved. Changes apply to the next Job.');
   }
+}
+
+async function configureOAuthClient(core: Core, servers: Server[]) {
+  const picked = await vscode.window.showQuickPick(servers.filter(s => s.transport === 'http').map(server => ({ label: server.name, server })), { title: 'OAuth client configuration', ignoreFocusOut: true });
+  if (!picked) return;
+  let server = picked.server;
+  const clientId = await vscode.window.showInputBox({ title: 'Registered OAuth client ID', value: server.oauthClientId || '', prompt: 'Leave empty for dynamic public registration. Saving preserves backend secrets; a changed ID requires reviewing them.', ignoreFocusOut: true });
+  if (clientId === undefined) return;
+  if (clientId.trim() !== (server.oauthClientId || '')) server = await core.client.request<Server>('PUT', `/api/v1/mcp/${server.id}`, { ...server, oauthClientId: clientId.trim() });
+  const choice = await vscode.window.showQuickPick(['Keep saved client secret', 'Replace client secret', 'Remove client secret'], { title: 'Optional backend-local client secret', ignoreFocusOut: true });
+  if (!choice || choice === 'Keep saved client secret') return;
+  const backend = await pickBackend(core.client, 'OAuth client credential backend'); if (!backend) return;
+  const endpoint = `/api/v1/backends/${backend.id}/mcp`;
+  const body = { operation: 'oauth_client', serverId: server.id, declarationRevision: server.revision };
+  if (choice === 'Remove client secret') {
+    if (await vscode.window.showWarningMessage(`Remove the client secret for ${server.name} and disconnect its account on ${backend.name}?`, { modal: true }, 'Remove') !== 'Remove') return;
+    await core.client.post(endpoint, { ...body, clientAction: 'remove' });
+  } else {
+    if (!server.oauth || !server.oauthClientId) { void vscode.window.showWarningMessage('Enable OAuth and save a registered client ID in the declaration first.'); return; }
+    const info = await core.client.post<{ issuer: string; tokenEndpoint: string; authenticationMethod: string }>(endpoint, { ...body, clientAction: 'inspect' });
+    if (!info.authenticationMethod) { void vscode.window.showWarningMessage('This provider advertises no supported client-secret authentication method.'); return; }
+    if (await vscode.window.showWarningMessage(`Trust this token endpoint for ${server.name}?\nIssuer: ${info.issuer}\nToken endpoint: ${info.tokenEndpoint}\nMethod: ${info.authenticationMethod}\nReplacing the secret disconnects the account on ${backend.name}.`, { modal: true }, 'Continue') !== 'Continue') return;
+    const secret = await vscode.window.showInputBox({ title: 'New OAuth client secret', password: true, prompt: 'Stored privately on the selected backend. The saved value can never be displayed.', ignoreFocusOut: true, validateInput: value => !value || value.length > 8192 ? 'Enter a nonempty secret of at most 8192 characters.' : undefined });
+    if (!secret) return;
+    await core.client.post(endpoint, { ...body, clientAction: 'replace', clientSecret: secret, issuer: info.issuer, tokenEndpoint: info.tokenEndpoint });
+  }
+  void vscode.window.showInformationMessage('OAuth client credentials updated. Reconnect the account on this backend.');
 }

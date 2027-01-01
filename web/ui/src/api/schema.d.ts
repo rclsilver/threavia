@@ -6605,13 +6605,26 @@ export interface components {
         };
         MCPBackendOperation: {
             /** @enum {string} */
-            operation: "probe" | "import" | "auth_start" | "auth_finish" | "logout";
+            operation: "probe" | "import" | "auth_start" | "auth_finish" | "logout" | "oauth_client";
             serverId?: string;
             /** @enum {string} */
             source?: "codex" | "claude";
             redirectUri?: string;
             response?: string;
             state?: string;
+            /**
+             * @description Backend-local client credential management. Omit the operation to preserve credentials.
+             * @enum {string}
+             */
+            clientAction?: "inspect" | "replace" | "remove";
+            /** @description Accepted only for replace; never persisted in Core or returned. Requires a registered oauthClientId. */
+            clientSecret?: string;
+            /** @description Exact issuer reviewed from inspect; required for replace. */
+            issuer?: string;
+            /** @description Exact token endpoint reviewed from inspect; required for replace. */
+            tokenEndpoint?: string;
+            /** @description Current declaration revision; required for replace and remove. */
+            declarationRevision?: number;
         };
         /** @description Probe result, import preview or OAuth sign-in state. Never contains tokens. */
         MCPBackendResult: {

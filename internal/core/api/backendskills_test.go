@@ -66,9 +66,14 @@ func (c *core) connectClaudeBackend(credential, skillCache string, discoveryRoot
 // connectBackendWith runs the real Claude adapter over the given stand-in for
 // the provider.
 func (c *core) connectBackendWith(local runner.Runner, credential, skillCache string, discoveryRoots ...string) *adapter.Adapter {
+	return c.connectBackendWithStatePath(local, credential, skillCache, filepath.Join(c.t.TempDir(), "backend.db"), discoveryRoots...)
+}
+
+func (c *core) connectBackendWithStatePath(local runner.Runner, credential, skillCache, statePath string, discoveryRoots ...string) *adapter.Adapter {
 	c.t.Helper()
 
 	cfg := adapter.Default()
+	cfg.StatePath = statePath
 	cfg.Provider.SkillCachePath = skillCache
 	cfg.Provider.DefaultWorkingDirectory = c.t.TempDir()
 	cfg.Provider.DiscoveryRoots = discoveryRoots

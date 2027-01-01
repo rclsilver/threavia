@@ -47,10 +47,13 @@ type core struct {
 
 func newCore(t *testing.T) *core {
 	t.Helper()
+	return newCoreWithLogger(t, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func newCoreWithLogger(t *testing.T, logger *slog.Logger) *core {
+	t.Helper()
 
 	store, db := pgtest.New(t)
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
 	registry := backendconn.NewRegistry()
 	svc := service.New(store, events.NewBroker(), registry, logger)
 
